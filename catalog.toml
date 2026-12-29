@@ -1,0 +1,61 @@
+# The plugins of this registry. `tools/make-index.py` reads this and the
+# folders and writes index.json, which hdir reads. Edit this file and the
+# folders, then run the script; do not edit index.json by hand.
+#
+# name     the folder it is installed as: <config folder>/plugins/<name>
+#          (a-z, 0-9 and -, at most 40)
+# os       linux, macos, windows: where it is offered
+# dir      its folder here; every file in it is installed (no subfolders)
+# version  shown to the user; an update is offered when the files differ
+# needs    programs it runs that hdir does not bring
+# min_hdir the oldest hdir that can run it (optional)
+# plugin_api  the `api` of its plugin.toml (1 if not written)
+# withdrawn   a reason, when it must not be installed any more (optional)
+
+[[plugins]]
+name = "s3"
+os = ["linux", "macos"]
+dir = "plugins/s3"
+version = "1.0.0"
+min_hdir = "0.1.48"
+license = "MIT"
+homepage = "https://github.com/hunchulchoi/hdir_plugins/tree/main/plugins/s3"
+title = "S3"
+about = { ko = "S3 버킷(AWS, MinIO, R2): 다니며 보기, 내려받기, 올리기, 삭제", en = "S3 buckets (AWS, MinIO, R2): browse, view, download, upload, delete" }
+needs = ["aws"]
+
+[[plugins]]
+name = "s3"
+os = ["windows"]
+dir = "plugins/s3-windows"
+version = "1.0.0"
+min_hdir = "0.1.48"
+license = "MIT"
+homepage = "https://github.com/hunchulchoi/hdir_plugins/tree/main/plugins/s3-windows"
+title = "S3"
+about = { ko = "S3 버킷(AWS, MinIO, R2): 다니며 보기, 내려받기, 올리기, 삭제", en = "S3 buckets (AWS, MinIO, R2): browse, view, download, upload, delete" }
+needs = ["aws.exe"]
+
+[[plugins]]
+name = "k8s-pods"
+os = ["linux", "macos"]
+dir = "plugins/k8s-pods"
+version = "1.0.0"
+min_hdir = "0.1.46"
+license = "MIT"
+homepage = "https://github.com/hunchulchoi/hdir_plugins/tree/main/plugins/k8s-pods"
+title = "Kubernetes 파드"
+about = { ko = "Kubernetes 파드: 로그, 자세히, 셸, 삭제", en = "Kubernetes pods: logs, describe, shell, delete" }
+needs = ["kubectl", "awk"]
+
+[[plugins]]
+name = "windows-services"
+os = ["windows"]
+dir = "plugins/windows-services"
+version = "1.0.0"
+min_hdir = "0.1.46"
+license = "MIT"
+homepage = "https://github.com/hunchulchoi/hdir_plugins/tree/main/plugins/windows-services"
+title = "Windows 서비스"
+about = { ko = "Windows 서비스: 보기만", en = "The services of Windows, to look at only" }
+needs = []

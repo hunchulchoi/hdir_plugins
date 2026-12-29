@@ -1,0 +1,60 @@
+name: index
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: index-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  # A pull request: index.json must match the folders. Nothing is signed.
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 tools/minisign.py selftest
+      - run: python3 tools/make-index.py --check
+
+  # main: write index.json again (its serial goes up if anything changed), sign
+  # it and commit both. The key is only in the secret of this repository.
+  # (A push with GITHUB_TOKEN does not start this workflow again.)
+  sign:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 tools/minisign.py selftest
+      - name: index.json
+        run: python3 tools/make-index.py
+      - name: sign
+        env:
+          MINISIGN_SECRET: ${{ secrets.PLUGIN_SIGNING_KEY }}
+        run: |
+          serial=$(python3 -c 'import json; print(json.load(open("index.json"))["serial"])')
+          comment="hdir-plugins format=1 serial=$serial"
+          # sign again only if the signature is not of this index
+          if python3 tools/minisign.py verify index.json hdir_plugins.pub 2>/dev/null | grep -qx "$comment"; then
+            echo "signed already"
+          else
+            python3 tools/minisign.py sign index.json "$comment"
+            python3 tools/minisign.py verify index.json hdir_plugins.pub
+          fi
+      - name: commit
+        run: |
+          git add index.json index.json.minisig
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "chore: index and signature"
+          git push

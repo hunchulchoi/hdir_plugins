@@ -1,0 +1,2 @@
+# The bytes are hashed in index.json: never convert line endings.
+* -text
