@@ -19,7 +19,7 @@
 # variables of the file are read: no environment, no scripts, no body from
 # another file. In offline mode nothing is sent.
 #
-# e opens the file in Notepad; n makes a requests.http with examples in the
+# e opens the file in %VISUAL% or %EDITOR% if set, else Notepad; n makes a requests.http with examples in the
 # folder when there is none. y copies a request as a curl.exe command for
 # PowerShell, tokens and all.
 api = 1

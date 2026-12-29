@@ -433,7 +433,15 @@ function Write-Json($rows, [string]$note) {
 # The files of <dir>: one row each, `<name>/`.
 function Show-Files {
     $rows = New-Object Collections.Generic.List[object]
-    foreach ($info in @(Get-ChildItem -LiteralPath $Dir -Force -File -ErrorAction SilentlyContinue | Sort-Object Name)) {
+    # (in the order of the characters: Sort-Object goes by the rules of a
+    # language, which are not the same in PowerShell 5.1 and 7)
+    # (and only the names are sorted: PowerShell 7 sorts a copy of a second
+    # array given to Array.Sort)
+    $byName = @{}
+    foreach ($f in @(Get-ChildItem -LiteralPath $Dir -Force -File -ErrorAction SilentlyContinue)) { $byName[$f.Name] = $f }
+    $names = [string[]]@($byName.Keys)
+    [Array]::Sort($names, [StringComparer]::Ordinal)
+    foreach ($info in @($names | ForEach-Object { $byName[$_] })) {
         if (-not (Test-FileName $info.Name) -or ($info.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
         $state = 'ok'
         if ($info.Length -gt $MaxSize) {
@@ -682,8 +690,20 @@ function Save-Answer($r) {
 
 # --- editing ----------------------------------------------------------------
 
+# In $env:VISUAL or $env:EDITOR if set (a program and its options, split at
+# spaces, as in "code -w"), else Notepad.
 function Edit-File([string]$path) {
-    $null = Start-Process -FilePath 'notepad.exe' -ArgumentList (Quoted $path) -Wait -PassThru
+    $editor = $env:VISUAL
+    if (-not $editor) { $editor = $env:EDITOR }
+    if (-not $editor) { $editor = 'notepad.exe' }
+    $words = @($editor.Trim() -split '\s+')
+    $rest = @($words | Select-Object -Skip 1) + @($path)
+    $start = New-Object Diagnostics.ProcessStartInfo
+    $start.FileName = $words[0]
+    $start.Arguments = (@($rest) | ForEach-Object { Quoted $_ }) -join ' '
+    $start.UseShellExecute = $false
+    $run = [Diagnostics.Process]::Start($start)
+    $run.WaitForExit()
 }
 
 # A new requests.http with examples, only where there is none.
@@ -722,7 +742,7 @@ switch ($Verb) {
     'list' { if ($At -eq '') { Show-Files } else { Show-Requests } }
     'new' { New-File }
     'edit' {
-        # (Notepad goes to no line)
+        # (goes to no line)
         if ($At -eq '') { Edit-File (Get-FilePath $Id) } else { Edit-File (Get-FilePath $At) }
     }
     default {
