@@ -15,9 +15,12 @@
 #   {"name": "x"}
 #
 # Such files may come with a repository someone else wrote. A request is sent
-# only after you say yes, and its row shows the address it goes to. Only the
-# variables of the file are read: no environment, no scripts, no body from
-# another file. In offline mode nothing is sent.
+# only after you say yes, and only as its row shows it: the row's id carries a
+# hash of the request, and a file changed since is not sent from. Only a GET
+# or HEAD without headers or a body follows a redirect. Only the variables of
+# the file are read: no
+# environment, no scripts, no body from another file. In offline mode nothing
+# is sent.
 #
 # e opens the file in $VISUAL or $EDITOR (vi); n makes a requests.http with
 # examples in the folder when there is none. y copies a request as a curl
