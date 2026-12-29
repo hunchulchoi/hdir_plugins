@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """Writes index.json from catalog.toml and the plugin folders.
 
-    python3 tools/make-index.py          # write index.json (serial goes up if anything changed)
-    python3 tools/make-index.py --check  # exit 1 if index.json does not match the folders
+    python3 tools/make-index.py --validate                 # check the folders
+    python3 tools/make-index.py --out index.json [--old prev.json]
+
+main holds the sources only. CI writes index.json, signs it and commits the
+whole tree with both to the branch `signed`, which is what hdir reads (and
+whose zip is the offline bundle).
 
 The index lists every file of a plugin with its size, SHA-256 and whether it is
 executable (raw downloads and zip archives do not keep the mode). hdir installs
@@ -110,21 +114,28 @@ def old_index(path):
 
 
 def main():
+    """--validate: only check the folders. --out <file> [--old <file>]: write
+    the index; with the same plugins as --old, --old is kept as it is (the
+    same serial, so its signature still fits)."""
+    args = sys.argv[1:]
     plugins = build()
-    path = os.path.join(ROOT, "index.json")
-    old = old_index(path)
-    if "--check" in sys.argv[1:]:
-        if old is None or old.get("plugins") != plugins:
-            fail("index.json does not match the folders: run python3 tools/make-index.py")
+    if args == ["--validate"]:
+        print(f"{len(plugins)} plugins")
         return
+    if len(args) not in (2, 4) or args[0] != "--out" or (len(args) == 4 and args[2] != "--old"):
+        sys.exit(main.__doc__)
+    out = args[1]
+    old = old_index(args[3]) if len(args) == 4 else None
     if old is not None and old.get("plugins") == plugins:
-        return  # nothing changed: the same serial, the same signature
-    # (a number that only goes up: the date and a count)
-    serial = int(time.strftime("%Y%m%d", time.gmtime())) * 100 + 1
-    if old is not None:
-        serial = max(serial, int(old.get("serial", 0)) + 1)
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(dump(serial, plugins))
+        text = open(args[3], encoding="utf-8").read()
+    else:
+        # (a number that only goes up: the date and a count)
+        serial = int(time.strftime("%Y%m%d", time.gmtime())) * 100 + 1
+        if old is not None:
+            serial = max(serial, int(old.get("serial", 0)) + 1)
+        text = dump(serial, plugins)
+    with open(out, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
 
 
 if __name__ == "__main__":
