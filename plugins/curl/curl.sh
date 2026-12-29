@@ -513,6 +513,7 @@ make_tmp() {
   tmp=$(mktemp -d "${TMPROOT%/}/hdir-curl.XXXXXX") || die '임시 폴더를 만들 수 없음' 'cannot make a temporary folder'
   trap 'rm -rf "$tmp"' EXIT
   trap 'exit 130' HUP INT TERM
+  trap 'exit 141' PIPE
 }
 
 list_files() {
