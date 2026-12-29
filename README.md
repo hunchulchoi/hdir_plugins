@@ -1,6 +1,6 @@
 # hdir plugins
 
-[hdir](https://github.com/hunchulchoi/hdir)의 플러그인 저장소입니다(설치 기능은 hdir 0.1.49부터). hdir의 플러그인 창(`\ x +`)이나 `hdir plugin install <이름>`이 여기서 받아 설치합니다.
+[hdir](https://github.com/hunchulchoi/hdir)의 플러그인 저장소입니다(설치 기능은 hdir 0.1.50부터). hdir의 플러그인 창(`\ x +`)이나 `hdir plugin install <이름>`이 여기서 받아 설치합니다.
 
 > **플러그인은 내 권한으로 도는 프로그램이고 hdir는 가두지 않습니다.** 설치는 아무것도 실행하지 않고, 처음 열 때 hdir가 실행할 명령을 모두 보이고 묻습니다. 읽어 보고 믿을 수 있는 것만 허락하세요.
 
