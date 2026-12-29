@@ -1,6 +1,6 @@
 {
  "format": 1,
- "serial": 2026122901,
+ "serial": 2026122902,
  "plugins": [
   {
    "name": "s3",
@@ -147,6 +147,77 @@
    "withdrawn": null,
    "min_hdir": "0.1.46",
    "homepage": "https://github.com/hunchulchoi/hdir_plugins/tree/main/plugins/windows-services",
+   "license": "MIT"
+  },
+  {
+   "name": "curl",
+   "os": [
+    "linux",
+    "macos"
+   ],
+   "version": "1.0.0",
+   "plugin_api": 1,
+   "title": "HTTP 요청 파일",
+   "about": {
+    "ko": "HTTP 요청 파일(.http): 패널 폴더의 .http 파일에서 요청을 골라 보내기, 응답 보기, curl 명령으로 복사, 내려받기",
+    "en": "HTTP request files (.http): pick a request from the .http files of the panel's folder to send it, see the answer, copy it as a curl command, download"
+   },
+   "needs": [
+    "curl"
+   ],
+   "dir": "plugins/curl",
+   "files": [
+    {
+     "path": "curl.sh",
+     "size": 34992,
+     "sha256": "845b299974be7b097a05c17893f9a61e71db7438c1c5a4bf541f26ee323fbe6f",
+     "exec": true
+    },
+    {
+     "path": "plugin.toml",
+     "size": 2007,
+     "sha256": "0e201a9403356cf7cd1331b29edb77b8b6d0e0989c39baaa4032b2c19b1c8f9a",
+     "exec": false
+    }
+   ],
+   "withdrawn": null,
+   "min_hdir": "0.1.48",
+   "homepage": "https://github.com/hunchulchoi/hdir_plugins/tree/main/plugins/curl",
+   "license": "MIT"
+  },
+  {
+   "name": "curl",
+   "os": [
+    "windows"
+   ],
+   "version": "1.0.0",
+   "plugin_api": 1,
+   "title": "HTTP 요청 파일",
+   "about": {
+    "ko": "HTTP 요청 파일(.http): 패널 폴더의 .http 파일에서 요청을 골라 보내기, 응답 보기, curl 명령으로 복사, 내려받기",
+    "en": "HTTP request files (.http): pick a request from the .http files of the panel's folder to send it, see the answer, copy it as a curl command, download"
+   },
+   "needs": [
+    "curl.exe"
+   ],
+   "dir": "plugins/curl-windows",
+   "files": [
+    {
+     "path": "curl.ps1",
+     "size": 47522,
+     "sha256": "2f95755d47b57ecf908933d123e2d9d2364ca359fe594eba8e6419fb7c347e2a",
+     "exec": false
+    },
+    {
+     "path": "plugin.toml",
+     "size": 2690,
+     "sha256": "f45de22768c4579e504d175d4ee7eb6f376442580cc876bc3e33392b552c31bf",
+     "exec": false
+    }
+   ],
+   "withdrawn": null,
+   "min_hdir": "0.1.48",
+   "homepage": "https://github.com/hunchulchoi/hdir_plugins/tree/main/plugins/curl-windows",
    "license": "MIT"
   }
  ]

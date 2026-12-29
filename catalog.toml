@@ -59,3 +59,27 @@ homepage = "https://github.com/hunchulchoi/hdir_plugins/tree/main/plugins/window
 title = "Windows 서비스"
 about = { ko = "Windows 서비스: 보기만", en = "The services of Windows, to look at only" }
 needs = []
+
+[[plugins]]
+name = "curl"
+os = ["linux", "macos"]
+dir = "plugins/curl"
+version = "1.0.0"
+min_hdir = "0.1.48"
+license = "MIT"
+homepage = "https://github.com/hunchulchoi/hdir_plugins/tree/main/plugins/curl"
+title = "HTTP 요청 파일"
+about = { ko = "HTTP 요청 파일(.http): 패널 폴더의 .http 파일에서 요청을 골라 보내기, 응답 보기, curl 명령으로 복사, 내려받기", en = "HTTP request files (.http): pick a request from the .http files of the panel's folder to send it, see the answer, copy it as a curl command, download" }
+needs = ["curl"]
+
+[[plugins]]
+name = "curl"
+os = ["windows"]
+dir = "plugins/curl-windows"
+version = "1.0.0"
+min_hdir = "0.1.48"
+license = "MIT"
+homepage = "https://github.com/hunchulchoi/hdir_plugins/tree/main/plugins/curl-windows"
+title = "HTTP 요청 파일"
+about = { ko = "HTTP 요청 파일(.http): 패널 폴더의 .http 파일에서 요청을 골라 보내기, 응답 보기, curl 명령으로 복사, 내려받기", en = "HTTP request files (.http): pick a request from the .http files of the panel's folder to send it, see the answer, copy it as a curl command, download" }
+needs = ["curl.exe"]
