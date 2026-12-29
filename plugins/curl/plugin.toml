@@ -1,0 +1,64 @@
+# HTTP request files (.http, .rest) in the form of REST Client and IntelliJ:
+# the window shows those of the panel's folder; Enter goes into one and shows
+# its requests. Send one, look at the answer, copy it as a curl command or
+# download what it gives. Needs curl on the PATH; JSON answers are laid out by
+# jq when it is there.
+#
+#   @host = https://example.com
+#   @token = abc
+#
+#   ### Create
+#   POST {{host}}/items
+#   Authorization: Bearer {{token}}
+#   Content-Type: application/json
+#
+#   {"name": "x"}
+#
+# Such files may come with a repository someone else wrote. A request is sent
+# only after you say yes, and its row shows the address it goes to. Only the
+# variables of the file are read: no environment, no scripts, no body from
+# another file. In offline mode nothing is sent.
+#
+# e opens the file in $VISUAL or $EDITOR (vi); n makes a requests.http with
+# examples in the folder when there is none. y copies a request as a curl
+# command, tokens and all.
+api = 1
+title = "HTTP 요청 파일"
+list = ["./curl.sh", "list", "--", "{dir}", "{at}"]
+format = "json"
+columns = ["이름", "메서드 / 요청", "주소 / 크기"]
+places = true
+timeout_ms = 30000
+
+[[actions]]
+key = "s"
+title = "보내기 (확인 후)"
+run = ["./curl.sh", "send", "--", "{dir}", "{at}", "{id}"]
+show = "view"
+ask = true
+
+[[actions]]
+key = "h"
+title = "응답 헤더만 (확인 후)"
+run = ["./curl.sh", "head", "--", "{dir}", "{at}", "{id}"]
+show = "view"
+ask = true
+
+[[actions]]
+key = "c"
+title = "패널의 폴더로 내려받기"
+run = ["./curl.sh", "get", "--", "{dir}", "{at}", "{id}"]
+show = "quiet"
+timeout_ms = 180000
+
+[[actions]]
+key = "e"
+title = "편집"
+run = ["./curl.sh", "edit", "--", "{dir}", "{at}", "{id}"]
+show = "screen"
+
+[[actions]]
+key = "n"
+title = "새 requests.http (없을 때만)"
+run = ["./curl.sh", "new", "--", "{dir}"]
+show = "screen"

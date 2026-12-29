@@ -8,7 +8,32 @@
 |---|---|---|---|
 | `s3` | Linux, macOS, Windows | S3 버킷(AWS, MinIO, R2): 다니며 보기, 내려받기, 올리기, 삭제 | `aws` |
 | `k8s-pods` | Linux, macOS | Kubernetes 파드: 로그, 자세히, 셸, 삭제 | `kubectl`, `awk` |
+| `curl` | Linux, macOS, Windows | HTTP 요청 파일(.http): 패널 폴더의 .http 파일에서 요청을 골라 보내기, 응답 보기, curl 명령으로 복사, 내려받기 | `curl`(Windows는 들어 있는 `curl.exe`), 있으면 `jq` |
 | `windows-services` | Windows | Windows 서비스: 보기만 | |
+
+## `curl`: HTTP 요청 파일
+
+VS Code의 REST Client나 IntelliJ처럼 패널 폴더의 `.http`·`.rest` 파일에 적어 둔 요청을 보냅니다.
+
+- 창의 맨 위는 패널 폴더의 `.http`·`.rest` 파일입니다(하위 폴더는 보지 않음). Enter로 파일에 들어가면 요청이 한 줄씩 나오고, 주소는 변수를 펼친 그대로 보입니다.
+- 키: `s` 보내기, `h` 응답 헤더만, `c` 응답 본문을 패널의 폴더로 내려받기(있는 파일에는 쓰지 않음), `y` curl 명령으로 복사(Windows는 PowerShell용 `curl.exe` 명령), `e` 편집, `n` 폴더에 `requests.http`가 없을 때 예제가 든 새 파일. vim 프리셋에서 `h`는 hdir의 상위 폴더 키라 동작 목록(`\ a`)에서 고릅니다.
+- 형식: `###`가 요청의 시작이고 뒤의 글이 이름, 그다음 첫 줄이 `메서드 주소`(메서드를 빼면 GET), 이어서 헤더, 빈 줄, 본문. `#`·`//`는 주석. `@이름 = 값`으로 변수를 정하고 `{{이름}}`으로 씁니다.
+
+  ```http
+  @host = https://example.com
+  @token = abc
+
+  ### 만들기
+  POST {{host}}/items
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+
+  {"name": "x"}
+  ```
+
+- **남이 쓴 파일일 수 있습니다**(받은 저장소 안의 파일). 그래서 보내기는 늘 묻고, 그 파일의 변수만 읽습니다. 환경 변수·`{{$...}}`·`http-client.env.json`, 다른 파일에서 본문 읽기(`< 파일`), 응답 처리 스크립트(`> ...`)는 하지 않고 그 요청을 오류로 보입니다. `http://`·`https://`만 보내고, 1 MiB가 넘는 파일과 링크는 열지 않으며, 한 파일의 요청은 1,000개까지 봅니다.
+- **토큰을 적으면 그 파일에 비밀이 생깁니다.** `y`는 토큰까지 든 명령 전체를 복사합니다. 저장소에 올리지 마세요(`n`이 만드는 파일은 Unix에서 나만 읽는 600).
+- 오프라인 모드에서는 보내지 않습니다.
 
 ## 인터넷이 없는 컴퓨터에 설치하기
 
