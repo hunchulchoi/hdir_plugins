@@ -172,7 +172,9 @@ def verify(public_text, data, sig_text):
 
 
 def secret_from_env():
-    text = os.environ.get("MINISIGN_SECRET", "").strip()
+    # (a key file may carry lines of its own that begin with #)
+    lines = [l.strip() for l in os.environ.get("MINISIGN_SECRET", "").splitlines()]
+    text = "".join(l for l in lines if l and not l.startswith("#"))
     try:
         raw = bytes.fromhex(text)
     except ValueError:

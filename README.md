@@ -24,6 +24,8 @@
 - `index.json.minisig`는 `index.json`의 서명(minisign, Ed25519)입니다. 공개 키는 hdir에 들어 있고 [`hdir_plugins.pub`](hdir_plugins.pub)에도 있습니다. 서명이 맞지 않는 목록은 hdir가 쓰지 않습니다.
 - 서명은 이 저장소가 낸 목록이라는 것만 보증합니다. 플러그인이 안전하다는 보증이 아닙니다.
 - 서명은 main에 올라갈 때 이 저장소의 CI가 합니다. 비밀 키는 저장소의 Actions 비밀 값에만 있습니다.
+- 예비 키([`hdir_plugins.standby.pub`](hdir_plugins.standby.pub))의 공개 키도 hdir에 들어 있습니다. 그 비밀 키는 저장소 주인이 인터넷에 닿지 않는 곳에 둡니다. 주 키를 잃으면 이 키로 바꿔 서명하고, 설치된 hdir는 그대로 받습니다.
+- main에는 PR로만 들어갑니다(CI 통과 필요). 서명 커밋을 올리는 CI만 예외입니다.
 
 minisign으로 직접 확인하기:
 
