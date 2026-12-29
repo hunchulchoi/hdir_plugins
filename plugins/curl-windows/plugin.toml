@@ -1,0 +1,68 @@
+# HTTP request files (.http, .rest) in the form of REST Client and IntelliJ:
+# the window shows those of the panel's folder; Enter goes into one and shows
+# its requests. Send one, look at the answer, copy it as a curl.exe command or
+# download what it gives. Uses the curl.exe of Windows (10 1803 and later);
+# JSON answers are laid out by jq.exe when it is on the PATH.
+#
+#   @host = https://example.com
+#   @token = abc
+#
+#   ### Create
+#   POST {{host}}/items
+#   Authorization: Bearer {{token}}
+#   Content-Type: application/json
+#
+#   {"name": "x"}
+#
+# Such files may come with a repository someone else wrote. A request is sent
+# only after you say yes, and only as its row shows it: the row's id carries a
+# hash of the request, and a file changed since is not sent from. Only a GET
+# or HEAD without headers or a body follows a redirect. Only the variables of
+# the file are read: no
+# environment, no scripts, no body from another file. In offline mode nothing
+# is sent.
+#
+# e opens the file in %VISUAL% or %EDITOR% if set (not a .cmd or .bat), else
+# Notepad; n makes a requests.http with examples in the folder when there is
+# none. y copies a request as a command for PowerShell, tokens and all: it
+# writes the headers and the body into temporary files for curl.exe.
+api = 1
+title = "HTTP 요청 파일"
+list = ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "./curl.ps1", "list", "--", "{dir}", "{at}"]
+format = "json"
+columns = ["이름", "메서드 / 요청", "주소 / 크기"]
+places = true
+timeout_ms = 30000
+
+[[actions]]
+key = "s"
+title = "보내기 (확인 후)"
+run = ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "./curl.ps1", "send", "--", "{dir}", "{at}", "{id}"]
+show = "view"
+ask = true
+
+[[actions]]
+key = "h"
+title = "응답 헤더만 (확인 후)"
+run = ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "./curl.ps1", "head", "--", "{dir}", "{at}", "{id}"]
+show = "view"
+ask = true
+
+[[actions]]
+key = "c"
+title = "패널의 폴더로 내려받기"
+run = ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "./curl.ps1", "get", "--", "{dir}", "{at}", "{id}"]
+show = "quiet"
+timeout_ms = 180000
+
+[[actions]]
+key = "e"
+title = "편집"
+run = ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "./curl.ps1", "edit", "--", "{dir}", "{at}", "{id}"]
+show = "screen"
+
+[[actions]]
+key = "n"
+title = "새 requests.http (없을 때만)"
+run = ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "./curl.ps1", "new", "--", "{dir}"]
+show = "screen"
