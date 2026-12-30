@@ -2,6 +2,11 @@
 # curl.sh list -- <dir> <at>
 #         send|head|get|edit -- <dir> <at> <id>
 #         new -- <dir>
+#         ask -- <dir>
+#
+# ask sends the request that was filled in in hdir's form (hdir 0.1.64), which
+# comes in the environment: HDIR_FIELD_METHOD, _URL, _HEADERS, _BODY. What is
+# in there is text and nothing more: no variables, no other files.
 #
 # The HTTP requests of the .http and .rest files in the panel's folder <dir>,
 # in the form of REST Client and IntelliJ. <at> is where the window is: nothing
@@ -11,9 +16,11 @@
 #
 # The files may have come with a repository someone else wrote: what is in them
 # is only ever words here, never code or options. curl gets each header as one
-# argument, the body from a file and the address after `--`; only http:// and
-# https:// are sent, and only after hdir has asked. Nothing is read from the
-# environment, from other files or from scripts.
+# header line of a file, the body from a file and the address on its standard
+# input; only http:// and https:// are sent, and only after hdir has asked or
+# from its form. What was typed into that form is in no file: all of it goes
+# to curl on its standard input. Nothing of the request comes from the
+# environment but those fields, and nothing from other files or from scripts.
 set -u
 set -f
 PATH=$PATH:/opt/homebrew/bin:/usr/local/bin
@@ -163,6 +170,33 @@ function size(n) {
   if (n < 1048576) return sprintf("%.1f KiB", n / 1024)
   return sprintf("%.1f MiB", n / 1048576)
 }
+# Why u is not an address to send to; "" if it is one.
+function url_wrong(u,   auth) {
+  if (u ~ CTL || u ~ /[ \t]/) return msg("주소에 빈칸이나 제어 문자가 있음", "a space or a control character in the address")
+  if (tolower(u) !~ /^https?:\/\/[^\/?#]/) return msg("http:// 나 https:// 주소가 아님", "not an http:// or https:// address")
+  auth = substr(u, index(u, "://") + 3)
+  sub(/[\/?#].*/, "", auth)
+  # (user@host: the row would show one host and the request go to another)
+  if (index(auth, "@") || index(auth, BS)) return msg("주소에 @(사용자 정보)나 \\가 있음", "an @ (user information) or a \\ in the address")
+  return ""
+}
+# The header in line as curl takes it.
+function put_headers(d,   i, f) {
+  for (i = 1; i <= NH; i++) { f = d (H[i] ~ /^#/ ? "/hashes" : "/headers"); print H[i] > f }
+  close(d "/headers"); close(d "/hashes")
+}
+function header(line,   k, v) {
+  k = trim(substr(line, 1, index(line, ":") - 1))
+  v = trim(substr(line, index(line, ":") + 1))
+  # (curl takes "Name:" for "leave that header out", "Name;" for an empty one)
+  return v == "" ? k ";" : k ": " v
+}
+# What curl needs to send that method: data alone makes a POST.
+function how(m, hasbody) {
+  if (m == "HEAD") return "head"
+  if ((m == "GET" && !hasbody) || (m == "POST" && hasbody)) return "none"
+  return "x"
+}
 function many(n, ko_word, one, more) { return ko ? ko_word " " n "개" : n " " (n == 1 ? one : more) }
 BEGIN {
   Q = sprintf("%c", 39); BS = sprintf("%c", 92)
@@ -172,6 +206,9 @@ BEGIN {
   JSRE = "[" sprintf("%c-%c%c", 1, 31, 127) "\"" BS BS "]"
   JCTL = "[" sprintf("%c-%c%c", 1, 31, 127) "]"
   HIGH = "[" sprintf("%c-%c", 128, 255) "]+$"
+  # (a tab may be in a header or a body; nothing else below a space)
+  CTL = "[" sprintf("%c-%c%c-%c%c", 1, 8, 10, 31, 127) "]"
+  TOKEN = "^[-!#$%&" Q "*+.^_`|~0-9A-Za-z]+[ \t]*:"
 }
 '
 
@@ -239,7 +276,7 @@ function spend(t, l) {
   if (XB < 0) return fail(l, toobig())
   return 1
 }
-function build(b, head_only,   w, nw, raw, i, line, k, v, last, part, auth) {
+function build(b, head_only,   w, nw, raw, i, line, v, last, part) {
   E = err[b]; M = ""; U = ""; NH = 0; BODY = ""; HASBODY = 0
   XB = 1048576
   # (one budget for all the requests of a list, FB being what they took)
@@ -256,12 +293,7 @@ function build(b, head_only,   w, nw, raw, i, line, k, v, last, part, auth) {
   U = expand(raw)
   if (XE != "") { U = raw; return fail(rln[b], XE) }
   if (!spend(U, rln[b])) return 0
-  if (U ~ CTL || U ~ /[ \t]/) return fail(rln[b], msg("주소에 빈칸이나 제어 문자가 있음", "a space or a control character in the address"))
-  if (tolower(U) !~ /^https?:\/\/[^\/?#]/) return fail(rln[b], msg("http:// 나 https:// 주소가 아님", "not an http:// or https:// address"))
-  auth = substr(U, index(U, "://") + 3)
-  sub(/[\/?#].*/, "", auth)
-  # (user@host: the row would show one host and the request go to another)
-  if (index(auth, "@") || index(auth, BS)) return fail(rln[b], msg("주소에 @(사용자 정보)나 \\가 있음", "an @ (user information) or a \\ in the address"))
+  if ((v = url_wrong(U)) != "") return fail(rln[b], v)
   for (i = 1; i <= nh[b]; i++) {
     line = hd[b, i]
     if (line !~ TOKEN) return fail(hdl[b, i], msg("헤더가 아님 (이름: 값)", "not a header (Name: value)"))
@@ -269,10 +301,7 @@ function build(b, head_only,   w, nw, raw, i, line, k, v, last, part, auth) {
     if (XE != "") return fail(hdl[b, i], XE)
     if (!spend(line, hdl[b, i])) return 0
     if (line ~ CTL) return fail(hdl[b, i], msg("헤더에 제어 문자가 있음", "a control character in a header"))
-    k = trim(substr(line, 1, index(line, ":") - 1))
-    v = trim(substr(line, index(line, ":") + 1))
-    # (curl takes "Name:" for "leave that header out", "Name;" for an empty one)
-    H[++NH] = v == "" ? k ";" : k ": " v
+    H[++NH] = header(line)
   }
   last = nb[b]
   while (last > 0 && body[b, last] ~ /^[ \t]*$/) last--
@@ -296,12 +325,6 @@ function build(b, head_only,   w, nw, raw, i, line, k, v, last, part, auth) {
   }
   BODY = join(part, last)
   return E == ""
-}
-# What curl needs to send that method: data alone makes a POST.
-function how() {
-  if (M == "HEAD") return "head"
-  if ((M == "GET" && !HASBODY) || (M == "POST" && HASBODY)) return "none"
-  return "x"
 }
 function canon(   c, i) {
   c[1] = M "\n" (FOLLOW ? "follow" : "stay") "\n" U "\n"
@@ -331,7 +354,7 @@ function word(s,   c) {
 function command(   c, i, h) {
   # (as s sends it; =x quoted, as zsh would take it for the path of a program)
   c = "curl -sS --globoff --proto " sq("=http,https") " --proto-redir " sq("=http,https") " --max-redirs 5 --connect-timeout 10 --max-time 120" (FOLLOW ? " -L" : "")
-  h = how()
+  h = how(M, HASBODY)
   if (h == "head") c = c " -I"
   else if (h == "x") c = c " -X " M
   for (i = 1; i <= NH; i++) c = c " -H " word(H[i])
@@ -372,12 +395,12 @@ function pick(b,   d, i) {
   d = ENVIRON["CURL_TMP"]
   print M > (d "/method")
   print U > (d "/url")
-  print how() > (d "/how")
+  print how(M, HASBODY) > (d "/how")
   print (FOLLOW ? "yes" : "no") > (d "/follow")
-  for (i = 1; i <= NH; i++) print H[i] > (d "/headers")
+  put_headers(d)
   if (HASBODY) printf "%s", BODY > (d "/body")
   printf "%s", canon() > (d "/canon")
-  close(d "/method"); close(d "/url"); close(d "/how"); close(d "/follow"); close(d "/headers"); close(d "/body"); close(d "/canon")
+  close(d "/method"); close(d "/url"); close(d "/how"); close(d "/follow"); close(d "/body"); close(d "/canon")
 }
 # The hashes of the requests written as files c.<id> in $CURL_TMP: one cksum
 # for them all. As 8 hex digits, like `printf %08x` in the shell.
@@ -396,10 +419,7 @@ BEGIN {
   mode = ENVIRON["CURL_MODE"]; want = ENVIRON["CURL_ID"] + 0
   for (i = 1; i < 32; i++) pesc[sprintf("%c", i)] = sprintf("%c0%03o", 92, i)
   pesc[sprintf("%c", 127)] = BS "0177"; pesc["\n"] = BS "n"; pesc["\t"] = BS "t"
-  # (a tab may be in a header or a body; nothing else below a space)
-  CTL = "[" sprintf("%c-%c%c-%c%c", 1, 8, 10, 31, 127) "]"
   ANYCTL = "[" sprintf("%c-%c%c", 1, 31, 127) "]"
-  TOKEN = "^[-!#$%&" Q "*+.^_`|~0-9A-Za-z]+[ \t]*:"
   VAR = "^@[A-Za-z0-9_.-]+[ \t]*="
   n = 0; st = "out"; pend = 0
   PATHJS = js(ENVIRON["CURL_PATH"])
@@ -485,7 +505,7 @@ parse() { # <list | count | pick | line> [<n>] <the file on stdin>
 # The files of <dir>: one row each, `<name>/`.
 TOP='
 END {
-  print "{\"rows\":[" rows "],\"note\":\"" js(nfiles ? ENVIRON["CURL_DIR"] " · " many(nfiles, ".http 파일", ".http file", ".http files") : msg("이 폴더에 .http 파일이 없음 (n으로 새로 만들기)", "no .http file in this folder (n makes one)")) "\"}"
+  print "{\"rows\":[" rows "],\"note\":\"" js(nfiles ? ENVIRON["CURL_DIR"] " · " many(nfiles, ".http 파일", ".http file", ".http files") : msg("이 폴더에 .http 파일이 없음 · n 새 요청 · N 새 requests.http", "no .http file in this folder · n new request · N new requests.http")) "\"}"
 }
 {
   # name, path, bytes, then "<requests> <wrong>[ +]", "big" or "bad"
@@ -512,7 +532,7 @@ sweep() {
 make_tmp() {
   tmp=$(mktemp -d "${TMPROOT%/}/hdir-curl.XXXXXX") || die '임시 폴더를 만들 수 없음' 'cannot make a temporary folder'
   trap 'rm -rf "$tmp"' EXIT
-  trap 'exit 130' HUP INT TERM
+  trap 'exit 130' HUP INT QUIT TERM
   trap 'exit 141' PIPE
 }
 
@@ -545,13 +565,88 @@ list_requests() {
   CURL_NAME=${file##*/} CURL_PATH=$file parse list <"$file"
 }
 
+# --- the form ---------------------------------------------------------------
+
+# CURL_FORM=show: checks what was filled in and prints what will be sent, the
+# address and the header that was not written there. Into files go only the
+# method and the choices of `how` and `follow`: this may be stopped hard, and
+# what was typed may hold a token.
+# CURL_FORM=config: the request as a config of curl.
+FORM='
+function bad(k, e) { print msg(k, e) > "/dev/stderr"; exit 2 }
+# (in the quotes of a config \ and " are written with a backslash, and a CR as
+# \r. A line ends the setting: that of the body is \n, and only the body has
+# any. curl 7.55 reads these as well)
+function quoted(s) {
+  s = rep(rep(s, BS, BS BS), "\"", BS "\"")
+  return rep(s, sprintf("%c", 13), BS "r")
+}
+BEGIN {
+  d = ENVIRON["CURL_TMP"]
+  M = toupper(trim(ENVIRON["HDIR_FIELD_METHOD"]))
+  if (M == "") M = "GET"
+  if (M !~ /^[A-Z]+$/ || length(M) > 20) bad("메서드: 글자만 됨", "method: letters only")
+  U = trim(ENVIRON["HDIR_FIELD_URL"])
+  if (U == "") bad("주소: 비어 있음", "address: empty")
+  if (U !~ /^[A-Za-z][-+.A-Za-z0-9]*:\/\//) {
+    # (http:/a.example would become the host "http"; host:8080 is one)
+    if (tolower(U) ~ /^https?:/ || U ~ /^[A-Za-z][-+.A-Za-z0-9]*:[^0-9\/?#]/)
+      bad("주소: http://나 https:// 주소가 아님", "address: not an http:// or https:// address")
+    host = tolower(U); sub(/[\/?#].*/, "", host)
+    here = host ~ /^(localhost|127\.[0-9]+\.[0-9]+\.[0-9]+|\[::1\])(:[0-9]*)?$/
+    U = (here ? "http://" : "https://") U
+  }
+  if ((why = url_wrong(U)) != "") bad("주소: " why, "address: " why)
+  n = split(ENVIRON["HDIR_FIELD_HEADERS"], line, "\n")
+  for (i = 1; i <= n; i++) {
+    sub(/\r$/, "", line[i])
+    if (line[i] ~ /^[ \t]*$/) continue
+    h = trim(line[i])
+    if (h !~ TOKEN) bad("헤더 " i "줄: 헤더가 아님 (이름: 값)", "header line " i ": not a header (Name: value)")
+    if (h ~ CTL) bad("헤더 " i "줄: 제어 문자가 있음", "header line " i ": a control character")
+    H[++NH] = header(h)
+    if (tolower(trim(substr(h, 1, index(h, ":") - 1))) == "content-type") typed = 1
+  }
+  last = split(ENVIRON["HDIR_FIELD_BODY"], part, "\n")
+  while (last > 0 && part[last] ~ /^[ \t\r]*$/) delete part[last--]
+  for (i = 1; i <= last && first == ""; i++) first = substr(trim(part[i]), 1, 1)
+  if (last > 0 && M == "HEAD") bad("본문: HEAD에는 본문이 없음", "body: HEAD has no body")
+  # (curl alone would call it application/x-www-form-urlencoded)
+  if (!typed && (first == "{" || first == "[")) H[++NH] = added = "Content-Type: application/json"
+  if (ENVIRON["CURL_FORM"] == "config") {
+    for (i = 1; i <= NH; i++) print "header = \"" quoted(H[i]) "\""
+    if (last > 0) {
+      # (data-raw: a text that begins with @ names no file)
+      printf "data-raw = \""
+      for (i = 1; i <= last; i++) printf "%s%s", (i > 1 ? BS "n" : ""), quoted(part[i])
+      print "\""
+    }
+    # (the address last: curl takes a config that was cut short as it is, and
+    # without an address it sends nothing)
+    print "url = \"" quoted(U) "\""
+    exit
+  }
+  print M > (d "/method"); close(d "/method")
+  print how(M, last > 0) > (d "/how"); close(d "/how")
+  # (the same rule as for a request of a file)
+  print ((M == "GET" || M == "HEAD") && NH == 0 && last == 0 ? "yes" : "no") > (d "/follow"); close(d "/follow")
+  print "> " M " " U
+  if (added != "") print "> " added
+}
+'
+
+form() { # <show | config>
+  CURL_FORM=$1 CURL_TMP=$tmp HDIR_FIELD_METHOD=$f_method HDIR_FIELD_URL=$f_url \
+    HDIR_FIELD_HEADERS=$f_headers HDIR_FIELD_BODY=$f_body LC_ALL=C awk "$LIB$FORM"
+}
+
 # --- sending ----------------------------------------------------------------
 
 # request <max-time> <max-filesize> <curl options>...: sends the picked request.
 # What -w writes comes out; curl says on stderr why it failed. Nothing of the
 # request is among the arguments, where every user of the computer sees them
 # (ps): the headers and the body are read from files in $tmp (0700), the
-# address from a config on stdin.
+# address from a config on stdin; those of the form all from that config.
 request() {
   max=$1 limit=$2
   shift 2
@@ -564,11 +659,19 @@ request() {
     head) set -- "$@" -I ;;
     x) set -- "$@" -X "$method" ;;
   esac
+  if [ "$verb" = ask ]; then
+    form config | curl "$@" -K -
+    return
+  fi
   [ -f "$tmp/headers" ] && set -- "$@" -H "@$tmp/headers"
-  # (a text after -d or --data-raw that begins with @ would name a file)
   [ -f "$tmp/body" ] && set -- "$@" --data-binary "@$tmp/body"
-  # (in the quotes of a config, \ and " are written with a backslash)
-  sed 's/[\\"]/\\&/g; s/^/url = "/; s/$/"/' "$tmp/url" | curl "$@" -K -
+  # (in the quotes of a config, \ and " are written with a backslash. A
+  # header that begins with # goes this way too: a newer curl takes such a
+  # line of a file of headers for a comment)
+  {
+    sed 's/[\\"]/\\&/g; s/^/url = "/; s/$/"/' "$tmp/url"
+    [ ! -f "$tmp/hashes" ] || sed 's/[\\"]/\\&/g; s/^/header = "/; s/$/"/' "$tmp/hashes"
+  } | curl "$@" -K -
 }
 
 # fetch <max-time> <limit> <file> <curl options>...: the body into <file>, at
@@ -620,7 +723,11 @@ ends_in_newline() {
 }
 
 send() { # <all | head>
-  printf '> %s %s\n' "$(cat "$tmp/method")" "$(cat "$tmp/url")"
+  if [ "$verb" = ask ]; then
+    form show || exit
+  else
+    printf '> %s %s\n' "$(cat "$tmp/method")" "$(cat "$tmp/url")"
+  fi
   fetch 28 10485760 "$tmp/answer" -D "$tmp/head" \
     -w '%{http_code} %{time_total} %{size_download}' || exit
   info=$(cat "$tmp/info")
@@ -631,7 +738,12 @@ send() { # <all | head>
     case $type in
       image/* | audio/* | video/* | font/* | application/octet-stream* | application/pdf* | \
         application/zip* | application/gzip* | application/x-tar* | application/x-7z*)
-        say "(바이너리 본문: c로 내려받기)" "(a binary body: c downloads it)"
+        # (what was typed has no row to press c on)
+        if [ "$verb" = ask ]; then
+          say "(바이너리 본문: 보이지 않음)" "(a binary body: not shown)"
+        else
+          say "(바이너리 본문: c로 내려받기)" "(a binary body: c downloads it)"
+        fi
         ;;
       *json*)
         if command -v jq >/dev/null && jq . <"$tmp/answer" >"$tmp/pretty" 2>/dev/null; then
@@ -652,8 +764,12 @@ send() { # <all | head>
     3??) [ "$(cat "$tmp/follow")" = yes ] || {
       to=$(last_header location)
       say "(옮겨 가라는 답을 따르지 않음: $to)" "(the redirect is not followed: $to)"
-      say "(헤더·본문 없는 GET·HEAD만, # @no-redirect가 없을 때 따름)" \
-        "(only a GET or HEAD without headers or a body follows one, without # @no-redirect)"
+      if [ "$verb" = ask ]; then
+        say "(헤더·본문 없는 GET·HEAD만 따름)" "(only a GET or HEAD without headers or a body follows one)"
+      else
+        say "(헤더·본문 없는 GET·HEAD만, # @no-redirect가 없을 때 따름)" \
+          "(only a GET or HEAD without headers or a body follows one, without # @no-redirect)"
+      fi
     } ;;
   esac
   footer "$1" "$2" "$3"
@@ -808,7 +924,7 @@ edit() { # <file> [<line>]
 verb=${1:-}
 case $verb in
   list) [ $# -eq 4 ] ;;
-  new) [ $# -eq 3 ] ;;
+  new | ask) [ $# -eq 3 ] ;;
   send | head | get | edit) [ $# -eq 5 ] ;;
   *) die 'unknown verb' 'unknown verb' ;;
 esac || die '인자가 맞지 않음' 'wrong arguments'
@@ -823,6 +939,12 @@ case $dir in
   *"$tab"* | *'
 '*) die '탭이나 줄바꿈이 든 폴더 이름은 쓰지 않음' 'a folder name with a tab or a newline is not used' ;;
 esac
+# (first of all: no other program has a use for them)
+unset f_method f_url f_headers f_body
+asked=${HDIR_FIELD_URL+yes}
+f_method=${HDIR_FIELD_METHOD:-} f_url=${HDIR_FIELD_URL:-}
+f_headers=${HDIR_FIELD_HEADERS:-} f_body=${HDIR_FIELD_BODY:-}
+unset HDIR_FIELD_METHOD HDIR_FIELD_URL HDIR_FIELD_HEADERS HDIR_FIELD_BODY
 TMPROOT=${TMPDIR:-/tmp}
 case $TMPROOT in /*) ;; *) TMPROOT=/tmp ;; esac
 sweep
@@ -849,6 +971,16 @@ case $verb in
     num=${id%%-*}
     case $num in *[!0-9]* | '' | 0*) num=0 ;; esac
     edit "$file" "$(parse line "$num" <"$file" 2>/dev/null)"
+    ;;
+  ask)
+    # (an older hdir does not know the fields, and starts this all the same)
+    [ "$asked" = yes ] ||
+      die 'hdir 0.1.64 이상이 필요함' 'hdir 0.1.64 or later is needed'
+    [ "${HDIR_OFFLINE:-}" != 1 ] || die '오프라인 모드라 보내지 않음' 'offline mode: nothing is sent'
+    command -v curl >/dev/null || die 'curl 명령이 없음' 'there is no curl program'
+    check_curl
+    make_tmp
+    what=all && send
     ;;
   *)
     [ -n "$at" ] || die '파일 안에서만 됨: Enter로 들어가기' 'only inside a file: Enter goes into it'

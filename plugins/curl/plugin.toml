@@ -1,8 +1,16 @@
-# HTTP request files (.http, .rest) in the form of REST Client and IntelliJ:
-# the window shows those of the panel's folder; Enter goes into one and shows
-# its requests. Send one, look at the answer, copy it as a curl command or
-# download what it gives. Needs curl on the PATH; JSON answers are laid out by
-# jq when it is there.
+# HTTP requests, typed into a form or kept in files.
+#
+# n opens the form: method, address, headers, body. What is typed is kept until
+# hdir ends, in memory only, and sent as it is, but for this: without http:// or
+# https:// the address gets https:// (http:// for this computer), and a body
+# that begins with { or [ is sent as JSON when no Content-Type is given. Needs
+# hdir 0.1.64.
+#
+# The window shows the request files (.http, .rest, in the form of REST Client
+# and IntelliJ) of the panel's folder; Enter goes into one and shows its
+# requests. Send one, look at the answer, copy it as a curl command or download
+# what it gives. Needs curl on the PATH; JSON answers are laid out by jq when it
+# is there.
 #
 #   @host = https://example.com
 #   @token = abc
@@ -22,16 +30,42 @@
 # environment, no scripts, no body from another file. In offline mode nothing
 # is sent.
 #
-# e opens the file in $VISUAL or $EDITOR (vi); n makes a requests.http with
+# e opens the file in $VISUAL or $EDITOR (vi); N makes a requests.http with
 # examples in the folder when there is none. y copies a request as a curl
 # command, tokens and all.
 api = 1
-title = "HTTP 요청 파일"
+title = "HTTP 요청"
 list = ["./curl.sh", "list", "--", "{dir}", "{at}"]
 format = "json"
 columns = ["이름", "메서드 / 요청", "주소 / 크기"]
 places = true
 timeout_ms = 30000
+
+[[actions]]
+key = "n"
+title = "새 요청 보내기"
+run = ["./curl.sh", "ask", "--", "{dir}"]
+show = "view"
+
+[[actions.fields]]
+name = "method"
+label = "메서드"
+choices = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
+
+[[actions.fields]]
+name = "url"
+label = "주소"
+required = true
+
+[[actions.fields]]
+name = "headers"
+label = "헤더 (한 줄에 하나: 이름: 값)"
+lines = 4
+
+[[actions.fields]]
+name = "body"
+label = "본문"
+lines = 6
 
 [[actions]]
 key = "s"
@@ -61,7 +95,7 @@ run = ["./curl.sh", "edit", "--", "{dir}", "{at}", "{id}"]
 show = "screen"
 
 [[actions]]
-key = "n"
+key = "N"
 title = "새 requests.http (없을 때만)"
 run = ["./curl.sh", "new", "--", "{dir}"]
 show = "screen"

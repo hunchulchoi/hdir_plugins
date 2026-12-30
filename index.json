@@ -1,6 +1,6 @@
 {
  "format": 1,
- "serial": 2026123001,
+ "serial": 2026123002,
  "plugins": [
   {
    "name": "s3",
@@ -155,12 +155,12 @@
     "linux",
     "macos"
    ],
-   "version": "1.0.0",
+   "version": "1.1.0",
    "plugin_api": 1,
-   "title": "HTTP 요청 파일",
+   "title": "HTTP 요청",
    "about": {
-    "ko": "HTTP 요청 파일(.http): 패널 폴더의 .http 파일에서 요청을 골라 보내기, 응답 보기, curl 명령으로 복사, 내려받기",
-    "en": "HTTP request files (.http): pick a request from the .http files of the panel's folder to send it, see the answer, copy it as a curl command, download"
+    "ko": "HTTP 요청: 양식에 메서드, 주소, 헤더, 본문을 적어 보내기. .http 파일의 요청도 골라 보내고, curl 명령으로 복사, 내려받기",
+    "en": "HTTP requests: type method, address, headers and body into a form and send. Requests of .http files too: send, copy as a curl command, download"
    },
    "needs": [
     "curl"
@@ -169,19 +169,19 @@
    "files": [
     {
      "path": "curl.sh",
-     "size": 34992,
-     "sha256": "845b299974be7b097a05c17893f9a61e71db7438c1c5a4bf541f26ee323fbe6f",
+     "size": 40895,
+     "sha256": "4fb3935471f1bb8e1e0a2ff2762c93c7f283a795822fab02382d082d97c2d27e",
      "exec": true
     },
     {
      "path": "plugin.toml",
-     "size": 2007,
-     "sha256": "0e201a9403356cf7cd1331b29edb77b8b6d0e0989c39baaa4032b2c19b1c8f9a",
+     "size": 2843,
+     "sha256": "31ee9b8d860260a1049549106660ec5d68ef03323b144afbef78856549a9748e",
      "exec": false
     }
    ],
    "withdrawn": null,
-   "min_hdir": "0.1.48",
+   "min_hdir": "0.1.64",
    "homepage": "https://github.com/hunchulchoi/hdir_plugins/tree/main/plugins/curl",
    "license": "MIT"
   },

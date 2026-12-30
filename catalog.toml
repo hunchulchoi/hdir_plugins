@@ -64,12 +64,12 @@ needs = []
 name = "curl"
 os = ["linux", "macos"]
 dir = "plugins/curl"
-version = "1.0.0"
-min_hdir = "0.1.48"
+version = "1.1.0"
+min_hdir = "0.1.64"
 license = "MIT"
 homepage = "https://github.com/hunchulchoi/hdir_plugins/tree/main/plugins/curl"
-title = "HTTP 요청 파일"
-about = { ko = "HTTP 요청 파일(.http): 패널 폴더의 .http 파일에서 요청을 골라 보내기, 응답 보기, curl 명령으로 복사, 내려받기", en = "HTTP request files (.http): pick a request from the .http files of the panel's folder to send it, see the answer, copy it as a curl command, download" }
+title = "HTTP 요청"
+about = { ko = "HTTP 요청: 양식에 메서드, 주소, 헤더, 본문을 적어 보내기. .http 파일의 요청도 골라 보내고, curl 명령으로 복사, 내려받기", en = "HTTP requests: type method, address, headers and body into a form and send. Requests of .http files too: send, copy as a curl command, download" }
 needs = ["curl"]
 
 [[plugins]]
