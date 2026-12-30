@@ -1,9 +1,10 @@
 # HTTP requests, typed into a form or kept in files.
 #
-# n opens the form: method, address, headers, body. What is sent is what was
-# typed; it is kept until hdir ends, in memory only. Without http:// or https://
-# the address gets https:// (http:// for this computer), and a body that begins
-# with { or [ is sent as JSON when no Content-Type is given. Needs hdir 0.1.64.
+# n opens the form: method, address, headers, body. What is typed is kept until
+# hdir ends, in memory only, and sent as it is, but for this: without http:// or
+# https:// the address gets https:// (http:// for this computer), and a body
+# that begins with { or [ is sent as JSON when no Content-Type is given. Needs
+# hdir 0.1.64.
 #
 # The window shows the request files (.http, .rest, in the form of REST Client
 # and IntelliJ) of the panel's folder; Enter goes into one and shows its

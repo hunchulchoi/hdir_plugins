@@ -2,8 +2,8 @@
 # The verb `ask` of plugins/curl against the server beside this file:
 #   python3 -I tests/curl/server.py 18997 &
 #   sh tests/curl/ask.sh plugins/curl/curl.sh 18997
-# Another shell: SH=dash. Nothing outside this computer gets a request
-# (`example.invalid` is a name that never resolves).
+# Another shell: SH=dash. No request leaves this computer: `example.invalid`
+# is a name that no DNS server knows.
 S=$1 P=$2 bad=0 n=0
 D=$(mktemp -d); T=$(mktemp -d)
 ask() { # <method> <url> <headers> <body>
@@ -37,6 +37,11 @@ out=$(ask GET "file:///etc/hosts" '' ''); is file 'address: not an http' rc=2
 out=$(ask GET "http://u:p@$A/" '' ''); is user 'address: an @' rc=2
 out=$(ask GET "http://$A/a b" '' ''); is blank 'address: a space' rc=2
 out=$(ask GET "http://$A/\"\\x{1,2}[3-4]" '' ''); is glob 'SAW GET /"\x{1,2}[3-4]' rc=0
+for u in "http:/$A/x" "http:$A" "HTTPS:/$A" 'mailto:a' "x:y@$A"; do
+  out=$(ask GET "$u" 'X-Token: t' ''); is "slashes $u" 'address: not an http' rc=2
+done
+out=$(ask GET "localhost:$P/a:b/c" '' ''); is port "> GET http://localhost:$P/a:b/c" rc=0
+out=$(ask GET "$A/x" "#X-A: 1${nl}-X-B: 2${nl}X-C: 3" ''); is odd '#X-A: 1' '-X-B: 2' 'X-C: 3' rc=0
 out=$(ask GET " " '' ''); is empty 'address: empty' rc=2
 out=$(ask 'G T' "http://$A/" '' ''); is method 'method: letters only' rc=2
 out=$(ask GET 'example.invalid/?u=http://x' '' ''); is scheme '> GET https://example.invalid/?u=http://x' 'Could not resolve'

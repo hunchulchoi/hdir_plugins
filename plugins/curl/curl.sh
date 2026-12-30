@@ -16,9 +16,10 @@
 #
 # The files may have come with a repository someone else wrote: what is in them
 # is only ever words here, never code or options. curl gets each header as one
-# argument, the body from a file and the address after `--`; only http:// and
-# https:// are sent, and only after hdir has asked. Nothing is read from the
-# environment, from other files or from scripts.
+# header line of a file, the body from a file and the address on its standard
+# input; only http:// and https:// are sent, and only after hdir has asked or
+# from its form. Of the environment only the fields of that form are read, and
+# nothing from other files or from scripts.
 set -u
 set -f
 PATH=$PATH:/opt/homebrew/bin:/usr/local/bin
@@ -526,7 +527,7 @@ sweep() {
 make_tmp() {
   tmp=$(mktemp -d "${TMPROOT%/}/hdir-curl.XXXXXX") || die '임시 폴더를 만들 수 없음' 'cannot make a temporary folder'
   trap 'rm -rf "$tmp"' EXIT
-  trap 'exit 130' HUP INT TERM
+  trap 'exit 130' HUP INT QUIT TERM
   trap 'exit 141' PIPE
 }
 
@@ -573,6 +574,9 @@ BEGIN {
   U = trim(ENVIRON["HDIR_FIELD_URL"])
   if (U == "") bad("주소: 비어 있음", "address: empty")
   if (U !~ /^[A-Za-z][-+.A-Za-z0-9]*:\/\//) {
+    # (http:/a.example would become the host "http"; host:8080 is one)
+    if (tolower(U) ~ /^https?:/ || U ~ /^[A-Za-z][-+.A-Za-z0-9]*:[^0-9\/?#]/)
+      bad("주소: http://나 https:// 주소가 아님", "address: not an http:// or https:// address")
     host = tolower(U); sub(/[\/?#].*/, "", host)
     here = host ~ /^(localhost|127\.[0-9]+\.[0-9]+\.[0-9]+|\[::1\])(:[0-9]*)?$/
     U = (here ? "http://" : "https://") U
@@ -930,11 +934,11 @@ case $verb in
       die 'hdir 0.1.64 이상이 필요함' 'hdir 0.1.64 or later is needed'
     [ "${HDIR_OFFLINE:-}" != 1 ] || die '오프라인 모드라 보내지 않음' 'offline mode: nothing is sent'
     command -v curl >/dev/null || die 'curl 명령이 없음' 'there is no curl program'
-    check_curl
     make_tmp
     CURL_TMP=$tmp LC_ALL=C awk "$LIB$FORM" || exit
     # (curl has no use for them)
     unset HDIR_FIELD_METHOD HDIR_FIELD_URL HDIR_FIELD_HEADERS HDIR_FIELD_BODY
+    check_curl
     what=all && send
     ;;
   *)
