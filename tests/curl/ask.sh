@@ -63,6 +63,7 @@ chmod +x "$F/curl" "$F/find"
 seen() { SEEN=$F/seen PATH=$F:$PATH ask "$@"; }
 hidden() { [ "$(cat "$F/seen")" = ran ] || { echo "BAD $1: find saw: $(cat "$F/seen")"; bad=$((bad + 1)); }; no "$1" 'ENV '; case $(printf '%s\n' "$out" | sed -n '/^ARG/p') in *s3cret*) echo "BAD $1: on the command line"; bad=$((bad + 1)) ;; esac; }
 out=$(seen POST 'example.invalid/?k=s3cret-u' "X-T: s3cret-h$nl#X: s3cret-n" "s3cret-b"); is stdin '> POST https://example.invalid/?k=s3cret-u' 'IN url = "https://example.invalid/?k=s3cret-u"' 'IN header = "X-T: s3cret-h"' 'IN header = "#X: s3cret-n"' 's3cret-b"' rc=7; hidden stdin
+case $(printf '%s\n' "$out" | sed -n '/^IN /p' | tail -n 1) in 'IN url = '*) ;; *) echo 'BAD stdin: the address is not last'; bad=$((bad + 1)) ;; esac
 for u in localhost.example.com 127.0.0.1.example.com 1127.0.0.1 example.com/localhost example.com:80 'example.invalid/?u=http://x'; do
   out=$(seen GET "$u" '' ''); is "far $u" "> GET https://$u" "IN url = \"https://$u\""
 done

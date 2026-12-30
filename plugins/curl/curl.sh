@@ -614,13 +614,16 @@ BEGIN {
   # (curl alone would call it application/x-www-form-urlencoded)
   if (!typed && (first == "{" || first == "[")) H[++NH] = added = "Content-Type: application/json"
   if (ENVIRON["CURL_FORM"] == "config") {
-    print "url = \"" quoted(U) "\""
     for (i = 1; i <= NH; i++) print "header = \"" quoted(H[i]) "\""
-    if (last == 0) exit
-    # (data-raw: a text that begins with @ names no file)
-    printf "data-raw = \""
-    for (i = 1; i <= last; i++) printf "%s%s", (i > 1 ? BS "n" : ""), quoted(part[i])
-    print "\""
+    if (last > 0) {
+      # (data-raw: a text that begins with @ names no file)
+      printf "data-raw = \""
+      for (i = 1; i <= last; i++) printf "%s%s", (i > 1 ? BS "n" : ""), quoted(part[i])
+      print "\""
+    }
+    # (the address last: curl takes a config that was cut short as it is, and
+    # without an address it sends nothing)
+    print "url = \"" quoted(U) "\""
     exit
   }
   print M > (d "/method"); close(d "/method")
