@@ -180,6 +180,10 @@ function url_wrong(u,   auth) {
   return ""
 }
 # The header in line as curl takes it.
+function put_headers(d,   i, f) {
+  for (i = 1; i <= NH; i++) { f = d (H[i] ~ /^#/ ? "/hashes" : "/headers"); print H[i] > f }
+  close(d "/headers"); close(d "/hashes")
+}
 function header(line,   k, v) {
   k = trim(substr(line, 1, index(line, ":") - 1))
   v = trim(substr(line, index(line, ":") + 1))
@@ -392,10 +396,10 @@ function pick(b,   d, i) {
   print U > (d "/url")
   print how(M, HASBODY) > (d "/how")
   print (FOLLOW ? "yes" : "no") > (d "/follow")
-  for (i = 1; i <= NH; i++) print H[i] > (d "/headers")
+  put_headers(d)
   if (HASBODY) printf "%s", BODY > (d "/body")
   printf "%s", canon() > (d "/canon")
-  close(d "/method"); close(d "/url"); close(d "/how"); close(d "/follow"); close(d "/headers"); close(d "/body"); close(d "/canon")
+  close(d "/method"); close(d "/url"); close(d "/how"); close(d "/follow"); close(d "/body"); close(d "/canon")
 }
 # The hashes of the requests written as files c.<id> in $CURL_TMP: one cksum
 # for them all. As 8 hex digits, like `printf %08x` in the shell.
@@ -607,9 +611,9 @@ BEGIN {
   print how(M, last > 0) > (d "/how"); close(d "/how")
   # (the same rule as for a request of a file)
   print ((M == "GET" || M == "HEAD") && NH == 0 && last == 0 ? "yes" : "no") > (d "/follow"); close(d "/follow")
-  for (i = 1; i <= NH; i++) print H[i] > (d "/headers")
+  put_headers(d)
   if (last > 0) printf "%s", join(part, last) > (d "/body")
-  close(d "/headers"); close(d "/body")
+  close(d "/body")
 }
 '
 
@@ -635,8 +639,13 @@ request() {
   [ -f "$tmp/headers" ] && set -- "$@" -H "@$tmp/headers"
   # (a text after -d or --data-raw that begins with @ would name a file)
   [ -f "$tmp/body" ] && set -- "$@" --data-binary "@$tmp/body"
-  # (in the quotes of a config, \ and " are written with a backslash)
-  sed 's/[\\"]/\\&/g; s/^/url = "/; s/$/"/' "$tmp/url" | curl "$@" -K -
+  # (in the quotes of a config, \ and " are written with a backslash. A
+  # header that begins with # goes this way too: a newer curl takes such a
+  # line of a file of headers for a comment)
+  {
+    sed 's/[\\"]/\\&/g; s/^/url = "/; s/$/"/' "$tmp/url"
+    [ ! -f "$tmp/hashes" ] || sed 's/[\\"]/\\&/g; s/^/header = "/; s/$/"/' "$tmp/hashes"
+  } | curl "$@" -K -
 }
 
 # fetch <max-time> <limit> <file> <curl options>...: the body into <file>, at

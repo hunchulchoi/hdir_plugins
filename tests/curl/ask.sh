@@ -41,7 +41,7 @@ for u in "http:/$A/x" "http:$A" "HTTPS:/$A" 'mailto:a' "x:y@$A"; do
   out=$(ask GET "$u" 'X-Token: t' ''); is "slashes $u" 'address: not an http' rc=2
 done
 out=$(ask GET "localhost:$P/a:b/c" '' ''); is port "> GET http://localhost:$P/a:b/c" rc=0
-out=$(ask GET "$A/x" "#X-A: 1${nl}-X-B: 2${nl}X-C: 3" ''); is odd '#X-A: 1' '-X-B: 2' 'X-C: 3' rc=0
+out=$(ask GET "$A/x" "#X-A: \"1\\2${nl}-X-B: 2${nl}X-C: 3" ''); is odd '#X-A: "1\2' '-X-B: 2' 'X-C: 3' rc=0
 out=$(ask GET " " '' ''); is empty 'address: empty' rc=2
 out=$(ask 'G T' "http://$A/" '' ''); is method 'method: letters only' rc=2
 out=$(ask GET 'example.invalid/?u=http://x' '' ''); is scheme '> GET https://example.invalid/?u=http://x' 'Could not resolve'
