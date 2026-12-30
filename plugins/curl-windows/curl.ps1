@@ -15,12 +15,14 @@
 # The files may have come with a repository someone else wrote: what is in them
 # is only ever values here, never code or options. curl.exe gets the headers
 # and the body from files and the address after `--`; only http:// and https://
-# are sent, and only after hdir has asked. Nothing is read from the
-# environment, from other files or from scripts.
+# are sent, and only after hdir has asked. No variable of the environment,
+# no other file and no script goes into a request of a file.
 #
 # `ask` sends what was typed into the form of hdir (0.1.64 and later), which
-# gives it in HDIR_FIELD_METHOD, _URL, _HEADERS and _BODY. It is sent as typed:
-# no variables, no comments, no files. curl.exe does not get those variables.
+# gives it in HDIR_FIELD_METHOD, _URL, _HEADERS and _BODY. No variables, no
+# comments, no files there: a text is a text. Only this is added: http:// or
+# https:// where there is none, and the Content-Type of JSON (shown). Blank
+# lines at the end of the body go. curl.exe does not get those variables.
 #
 # Kept in ASCII: Windows PowerShell 5.1 reads a script without a byte order mark
 # in the system's code page.
@@ -357,7 +359,7 @@ function Get-UrlFault([string]$url) {
     $auth = $url.Substring($url.IndexOf('://', [StringComparison]::Ordinal) + 3) -replace '[/?#].*$', ''
     # (user@host: the row would show one host and the request go to another)
     if ($auth.Contains('@') -or $auth.Contains('\')) {
-        return (Word '\uc8fc\uc18c\uc5d0 @(\uc0ac\uc6a9\uc790 \uc815\ubcf4)\ub098 \\uac00 \uc788\uc74c' 'an @ (user information) or a \ in the address')
+        return (Word '\uc8fc\uc18c\uc5d0 @(\uc0ac\uc6a9\uc790 \uc815\ubcf4)\ub098 \\\uac00 \uc788\uc74c' 'an @ (user information) or a \ in the address')
     }
     ''
 }
@@ -371,7 +373,8 @@ function Add-Header($r, [string]$line) {
     $k = Trim-Blank ($line.Substring(0, $colon))
     $v = Trim-Blank ($line.Substring($colon + 1))
     # (curl takes "Name:" for "leave that header out", "Name;" for an empty one)
-    if ($v -eq '') { $r.Headers.Add("$k;") } else { $r.Headers.Add("${k}: $v") }
+    # (.Length: -eq goes by the culture, to which U+200B is nothing)
+    if ($v.Length -eq 0) { $r.Headers.Add("$k;") } else { $r.Headers.Add("${k}: $v") }
     ''
 }
 # (where an answer sends it, only what carries nothing of its own: a token in
@@ -450,7 +453,8 @@ function Read-Fields {
     # is not there; and $null alone would be an empty text to .NET, which .NET 9
     # keeps as an empty variable)
     $all = [Environment]::GetEnvironmentVariables()
-    foreach ($name in @($all.Keys)) {
+    # (.Keys would be a variable of that name)
+    foreach ($name in @($all.get_Keys())) {
         if ($name -notlike 'HDIR_FIELD_*') { continue }
         $typed[$name.Substring(11)] = [string]$all[$name]
         [Environment]::SetEnvironmentVariable($name, [NullString]::Value)
@@ -464,10 +468,15 @@ function Build-Typed($typed) {
     $r = @{ Error = ''; Method = 'GET'; Url = ([string]$typed.URL).Trim(); Body = ''; HasBody = $false; Follow = $false
         Added = ''; Headers = (New-Object Collections.Generic.List[string]) }
     $method = ([string]$typed.METHOD).Trim()
-    if ($method -ne '') { $r.Method = $method.ToUpperInvariant() }
-    if ($r.Method -notmatch '^[A-Z]{1,20}\z') { Fail '\uba54\uc11c\ub4dc: \uae00\uc790\ub9cc \ub428' 'method: letters only' }
+    if ($method.Length -gt 0) { $r.Method = $method.ToUpperInvariant() }
+    if ($r.Method -cnotmatch '^[A-Z]{1,20}\z') { Fail '\uba54\uc11c\ub4dc: \uae00\uc790\ub9cc \ub428' 'method: letters only' }
     # (an address of this computer is seldom there with https)
-    if ($r.Url -ne '' -and $r.Url -notmatch '^[A-Za-z][A-Za-z0-9+.-]*://') {
+    if ($r.Url.Length -eq 0) { Fail '\uc8fc\uc18c: \ube44\uc5b4 \uc788\uc74c' 'address: empty' }
+    if ($r.Url -notmatch '^[A-Za-z][A-Za-z0-9+.-]*://') {
+        # (http:/a.example would go to a host called http; host:8080 is one)
+        if ($r.Url -match '^https?:|^[A-Za-z][A-Za-z0-9+.-]*:[^0-9/?#]') {
+            Fail '\uc8fc\uc18c: http://\ub098 https:// \uc8fc\uc18c\uac00 \uc544\ub2d8' 'address: not an http:// or https:// address'
+        }
         $scheme = 'https://'
         if ($r.Url -match '^(localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[::1\])(:\d*)?([/?#]|\z)') { $scheme = 'http://' }
         $r.Url = $scheme + $r.Url
@@ -478,7 +487,7 @@ function Build-Typed($typed) {
     foreach ($line in ([string]$typed.HEADERS -split "`r?`n")) {
         $no++
         $line = Trim-Blank $line
-        if ($line -eq '') { continue }
+        if ($line.Length -eq 0) { continue }
         if ($line -match $Token) { $fault = Add-Header $r $line } else { $fault = Get-NoHeader }
         if ($fault -ne '') { Fail "\ud5e4\ub354 ${no}\uc904: " "header line ${no}: " $fault }
     }
@@ -487,7 +496,7 @@ function Build-Typed($typed) {
     $last = $lines.Count
     while ($last -gt 0 -and $lines[$last - 1] -match '^[ \t]*$') { $last-- }
     if ($last -gt 0) { $r.Body = $lines[0..($last - 1)] -join "`n" }
-    $r.HasBody = $r.Body -ne ''
+    $r.HasBody = $r.Body.Length -gt 0
     if ($r.Method -ceq 'HEAD' -and $r.HasBody) { Fail '\ubcf8\ubb38: ' 'body: ' (Get-HeadBody) }
     if ($r.Body -match '\A\s*[\[{]' -and @($r.Headers -match '^Content-Type[:;]').Count -eq 0) {
         $r.Added = 'Content-Type: application/json'
@@ -688,11 +697,11 @@ function Show-Requests {
         # (no curl command larger than 16 KB, nor one that would not fit: hdir
         # takes 1 MiB of a list; the row says so)
         $copy = $null
-        $more = 0
+        $copySize = 0
         if ($r.Error -eq '') {
             $copy = Get-CopyCommand $r
-            $more = $Utf8.GetByteCount((ConvertTo-Json -Compress -InputObject $copy)) + 8
-            if ($copy.Length -gt 16384 -or $out + $more + 3000 -gt 1000000) {
+            $copySize = $Utf8.GetByteCount((ConvertTo-Json -Compress -InputObject $copy)) + 8
+            if ($copy.Length -gt 16384 -or $out + $copySize + 3000 -gt 1000000) {
                 $copy = $null
                 $noCopy++
                 $row.cells[1] += ' ' + [char]0x00B7 + ' ' + (Word '\ub108\ubb34 \ucee4\uc11c \ubcf5\uc0ac \uc548 \ud568' 'too large to copy')
@@ -706,7 +715,7 @@ function Show-Requests {
         }
         if ($null -ne $copy) {
             $row.copy = $copy
-            $size += $more
+            $size += $copySize
         }
         $out += $size
         $rows.Add($row)
@@ -777,9 +786,12 @@ function Send-Request($r, [int]$max, [long]$limit, [string]$outFile, [string[]]$
         'head' { $words += '-I' }
         'x' { $words += @('-X', $r.Method) }
     }
-    if ($r.Headers.Count -gt 0) {
+    # (a new curl takes a line of that file with a # for a comment: such a header
+    # goes with the address, into the config file)
+    $lines = @($r.Headers | Where-Object { $_[0] -ne '#' })
+    if ($lines.Count -gt 0) {
         $file = Join-Path $Tmp 'headers'
-        [IO.File]::WriteAllText($file, (($r.Headers -join "`n") + "`n"), $Utf8)
+        [IO.File]::WriteAllText($file, (($lines -join "`n") + "`n"), $Utf8)
         $words += @('-H', "@$file")
     }
     if ($r.HasBody) {
@@ -788,10 +800,13 @@ function Send-Request($r, [int]$max, [long]$limit, [string]$outFile, [string[]]$
         $words += @('--data-binary', "@$file")
     }
     # (the address from a config file too: in its quotes \ and " are written
-    # with a backslash; it is ASCII and has no control characters)
+    # with a backslash; the address is ASCII, and neither has control characters)
     $config = Join-Path $Tmp 'config'
-    $url = (ConvertTo-Ascii $r.Url) -replace '[\\"]', '\$0'
-    [IO.File]::WriteAllText($config, "url = ""$url""`n", $Utf8)
+    $text = 'url = "' + ((ConvertTo-Ascii $r.Url) -replace '[\\"]', '\$0') + "`"`n"
+    foreach ($line in @($r.Headers | Where-Object { $_[0] -eq '#' })) {
+        $text += 'header = "' + ($line -replace '[\\"]', '\$0') + "`"`n"
+    }
+    [IO.File]::WriteAllText($config, $text, $Utf8)
     $words += @('-o', $outFile, '-K', $config)
     $res = Invoke-Curl $words $outFile $limit
     if ($res.Code -eq 63 -or $res.Over) {
@@ -871,7 +886,9 @@ function Show-Answer($r, [bool]$all) {
     if (-not $r.Follow -and $res.Out -match '^3\d\d ') {
         $to = Get-LastHeader $head 'Location'
         Write-Text ((Word '(\uc62e\uaca8 \uac00\ub77c\ub294 \ub2f5\uc744 \ub530\ub974\uc9c0 \uc54a\uc74c: ' '(the redirect is not followed: ') + $to + ")`n")
-        Write-Text ((Word '(\ud5e4\ub354\u00b7\ubcf8\ubb38 \uc5c6\ub294 GET\u00b7HEAD\ub9cc, # @no-redirect\uac00 \uc5c6\uc744 \ub54c \ub530\ub984)' '(only a GET or HEAD without headers or a body follows one, without # @no-redirect)') + "`n")
+        if ($Verb -ceq 'ask') { $why = Word '(\ud5e4\ub354\u00b7\ubcf8\ubb38 \uc5c6\ub294 GET\u00b7HEAD\ub9cc \ub530\ub984)' '(only a GET or HEAD without headers or a body follows one)' }
+        else { $why = Word '(\ud5e4\ub354\u00b7\ubcf8\ubb38 \uc5c6\ub294 GET\u00b7HEAD\ub9cc, # @no-redirect\uac00 \uc5c6\uc744 \ub54c \ub530\ub984)' '(only a GET or HEAD without headers or a body follows one, without # @no-redirect)' }
+        Write-Text ($why + "`n")
     }
     Write-Text (Get-Footer $res.Out)
 }
