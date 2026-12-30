@@ -28,9 +28,10 @@
 #
 # n sends a request without a file: hdir (0.1.64 and later) asks for the method,
 # the address, the headers and the body in a form and gives them in the
-# environment, not on a command line. Nothing in them is a variable, a comment
-# or a file; an address without http:// or https:// gets one, and a body of JSON
-# its Content-Type.
+# environment, not on a command line. The address, the headers and the body are
+# written into no file. Nothing in them is a variable, a comment or a file; an
+# address without http:// or https:// gets one, and a body of JSON its
+# Content-Type.
 api = 1
 title = "HTTP 요청"
 list = ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "./curl.ps1", "list", "--", "{dir}", "{at}"]

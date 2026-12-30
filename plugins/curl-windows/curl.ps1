@@ -13,8 +13,8 @@
 # sends; a request sends only while the file still makes the same one.
 #
 # The files may have come with a repository someone else wrote: what is in them
-# is only ever values here, never code or options. curl.exe gets the headers
-# and the body from files and the address after `--`; only http:// and https://
+# is only ever values here, never code or options. curl.exe gets the headers,
+# the body and the address from files; only http:// and https://
 # are sent, and only after hdir has asked. No variable of the environment,
 # no other file and no script goes into a request of a file.
 #
@@ -22,7 +22,10 @@
 # gives it in HDIR_FIELD_METHOD, _URL, _HEADERS and _BODY. No variables, no
 # comments, no files there: a text is a text. Only this is added: http:// or
 # https:// where there is none, and the Content-Type of JSON (shown). Blank
-# lines at the end of the body go. curl.exe does not get those variables.
+# lines at the end of the body go. curl.exe does not get those variables; what
+# was typed goes to its standard input, into no file and, but for the method, no
+# argument. (The answer is in a file while it comes: a server that repeats the
+# request puts it there.)
 #
 # Kept in ASCII: Windows PowerShell 5.1 reads a script without a byte order mark
 # in the system's code page.
@@ -497,6 +500,8 @@ function Build-Typed($typed) {
     while ($last -gt 0 -and $lines[$last - 1] -match '^[ \t]*$') { $last-- }
     if ($last -gt 0) { $r.Body = $lines[0..($last - 1)] -join "`n" }
     $r.HasBody = $r.Body.Length -gt 0
+    # (curl.exe reads its standard input as a text of Windows, which ends there)
+    if ($r.Body.IndexOf([char]26) -ge 0) { Fail '\ubcf8\ubb38: Ctrl+Z \ubb38\uc790(0x1A)\ub294 \ubcf4\ub0bc \uc218 \uc5c6\uc74c' 'body: Ctrl+Z (0x1A) cannot be sent' }
     if ($r.Method -ceq 'HEAD' -and $r.HasBody) { Fail '\ubcf8\ubb38: ' 'body: ' (Get-HeadBody) }
     if ($r.Body -match '\A\s*[\[{]' -and @($r.Headers -match '^Content-Type[:;]').Count -eq 0) {
         $r.Added = 'Content-Type: application/json'
@@ -747,18 +752,38 @@ function Get-Block([string]$path, [int]$want) {
 
 # --- sending ----------------------------------------------------------------
 
-# Runs curl.exe; what -w writes comes back. It says on stderr why it failed.
+# Runs curl.exe, with $config on its standard input if there is one; what -w
+# writes comes back. It says on stderr why it failed.
 # The file it writes the body to is watched: past $limit bytes curl.exe is
 # stopped (it stops by itself at --max-filesize when the answer says its size).
-function Invoke-Curl([string[]]$words, [string]$file, [long]$limit) {
+function Invoke-Curl([string[]]$words, [string]$file, [long]$limit, [string]$config) {
     $start = New-Object Diagnostics.ProcessStartInfo
     $start.FileName = $Curl
     $start.Arguments = (@($words) | ForEach-Object { Quoted $_ }) -join ' '
     $start.UseShellExecute = $false
     $start.RedirectStandardOutput = $true
     $start.StandardOutputEncoding = $Utf8
+    if ($config -ne '') {
+        $start.RedirectStandardInput = $true
+        # (in a console of code page 65001, .NET Framework writes a byte order
+        # mark there by itself, which curl.exe takes for a part of the first
+        # name. This is the same code page without one: the console stays as it
+        # is.)
+        if ([Console]::InputEncoding.CodePage -eq 65001 -and [Console]::InputEncoding.GetPreamble().Length -gt 0) {
+            try { [Console]::InputEncoding = $Utf8 } catch { }
+        }
+    }
     $run = [Diagnostics.Process]::Start($start)
     $text = $run.StandardOutput.ReadToEndAsync()
+    if ($config -ne '') {
+        # (the bytes themselves: the writer has the encoding of the console. A
+        # curl.exe that ended has closed its end, and says why)
+        $bytes = $Utf8.GetBytes($config)
+        try {
+            $run.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
+            $run.StandardInput.BaseStream.Close()
+        } catch [IO.IOException] { }
+    }
     $over = $false
     while (-not $run.WaitForExit(50)) {
         if ([IO.File]::Exists($file) -and (New-Object IO.FileInfo $file).Length -gt $limit) {
@@ -773,9 +798,17 @@ function Invoke-Curl([string[]]$words, [string]$file, [long]$limit) {
     @{ Code = $run.ExitCode; Out = $text.Result.Trim(); Over = $over }
 }
 
+# A text in the quotes of a config of curl.
+function ConvertTo-Quoted([string]$text) {
+    '"' + ($text -replace '[\\"]', '\$0').Replace("`r", '\r').Replace("`n", '\n') + '"'
+}
+
 # Sends the request. The headers go in a file too: curl.exe might read them in
 # the code page of the system. (A text after -d or --data-raw that begins with
 # @ would name a file: the body goes as one.)
+# What was typed into the form goes into no file: hdir ends this script hard
+# when its window is closed, and a file with a token would stay. curl.exe gets
+# all of it as a config on its standard input.
 # Only GET and HEAD go where an answer sends them: a body or a method going to
 # another place than the row shows is not done.
 function Send-Request($r, [int]$max, [long]$limit, [string]$outFile, [string[]]$more) {
@@ -786,29 +819,34 @@ function Send-Request($r, [int]$max, [long]$limit, [string]$outFile, [string[]]$
         'head' { $words += '-I' }
         'x' { $words += @('-X', $r.Method) }
     }
-    # (a new curl takes a line of that file with a # for a comment: such a header
-    # goes with the address, into the config file)
-    $lines = @($r.Headers | Where-Object { $_[0] -ne '#' })
-    if ($lines.Count -gt 0) {
-        $file = Join-Path $Tmp 'headers'
-        [IO.File]::WriteAllText($file, (($lines -join "`n") + "`n"), $Utf8)
-        $words += @('-H', "@$file")
+    $address = 'url = ' + (ConvertTo-Quoted (ConvertTo-Ascii $r.Url)) + "`n"
+    if ($Verb -ceq 'ask') {
+        $config = ''
+        foreach ($line in $r.Headers) { $config += 'header = ' + (ConvertTo-Quoted $line) + "`n" }
+        # (data-raw: a text that begins with @ names no file)
+        if ($r.HasBody) { $config += 'data-raw = ' + (ConvertTo-Quoted $r.Body) + "`n" }
+        # (the address last: curl.exe takes a config that was cut short, when this
+        # script ends in the middle, and has nowhere to send it then)
+        $config += $address
+        $words += @('-o', $outFile, '-K', '-')
+        $res = Invoke-Curl $words $outFile $limit $config
+    } else {
+        if ($r.Headers.Count -gt 0) {
+            $file = Join-Path $Tmp 'headers'
+            [IO.File]::WriteAllText($file, (($r.Headers -join "`n") + "`n"), $Utf8)
+            $words += @('-H', "@$file")
+        }
+        if ($r.HasBody) {
+            $file = Join-Path $Tmp 'body'
+            [IO.File]::WriteAllText($file, $r.Body, $Utf8)
+            $words += @('--data-binary', "@$file")
+        }
+        # (the address from a config file too)
+        $file = Join-Path $Tmp 'config'
+        [IO.File]::WriteAllText($file, $address, $Utf8)
+        $words += @('-o', $outFile, '-K', $file)
+        $res = Invoke-Curl $words $outFile $limit ''
     }
-    if ($r.HasBody) {
-        $file = Join-Path $Tmp 'body'
-        [IO.File]::WriteAllText($file, $r.Body, $Utf8)
-        $words += @('--data-binary', "@$file")
-    }
-    # (the address from a config file too: in its quotes \ and " are written
-    # with a backslash; the address is ASCII, and neither has control characters)
-    $config = Join-Path $Tmp 'config'
-    $text = 'url = "' + ((ConvertTo-Ascii $r.Url) -replace '[\\"]', '\$0') + "`"`n"
-    foreach ($line in @($r.Headers | Where-Object { $_[0] -eq '#' })) {
-        $text += 'header = "' + ($line -replace '[\\"]', '\$0') + "`"`n"
-    }
-    [IO.File]::WriteAllText($config, $text, $Utf8)
-    $words += @('-o', $outFile, '-K', $config)
-    $res = Invoke-Curl $words $outFile $limit
     if ($res.Code -eq 63 -or $res.Over) {
         if ([IO.File]::Exists($outFile)) { [IO.File]::Delete($outFile) }
         $mib = [string]($limit / 1048576)

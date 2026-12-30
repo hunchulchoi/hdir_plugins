@@ -29,6 +29,7 @@ class H(http.server.BaseHTTPRequestHandler):
         n=int(s.headers.get('Content-Length') or 0); body=s.rfile.read(n)
         k=s.path.split('?')[0].strip('/').split('/')[0]
         with lock: seen.setdefault(k,[]).append((s.command,s.path,list(s.headers.items()),body))
+        if k.startswith('slow'): time.sleep(6)
         if k.startswith('redir') and 'done' not in s.path:
             s.send_response(302); s.send_header('Location','/%s/done'%k); s.send_header('Content-Length','0'); s.end_headers(); return
         out=b'\x00\x01' if k=='bin' else '{"답":1}'.encode()
@@ -38,12 +39,16 @@ class H(http.server.BaseHTTPRequestHandler):
 class S(http.server.ThreadingHTTPServer):
     daemon_threads=True
 srv=S(('127.0.0.1',0),H); P=srv.server_port; threading.Thread(target=srv.serve_forever,daemon=True).start()
-def ask(shell,method='GET',url=None,headers='',body='',lang='en',**more):
+def start(shell,method='GET',url=None,headers='',body='',lang='en',utf8=False,**more):
     env={k:v for k,v in os.environ.items() if not k.startswith('HDIR_')}
-    env.update(TEMP=os.path.join(HERE,'temp'),TMP=os.path.join(HERE,'temp'),HDIR_LANG=lang,NO_PROXY='*',**more)
+    env.update(TEMP=os.path.join(HERE,'temp'),TMP=os.path.join(HERE,'temp'),HDIR_LANG=lang,NO_PROXY='*'); env.update(more)
     if url is not None: env.update(HDIR_FIELD_METHOD=method,HDIR_FIELD_URL=url,HDIR_FIELD_HEADERS=headers,HDIR_FIELD_BODY=body)
-    p=subprocess.run([shell,'-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',PS1,'ask','--',os.path.join(HERE,'dir')],env=env,capture_output=True)
-    return p.returncode,p.stdout.decode('utf8'),p.stderr.decode('utf8')
+    words=[shell,'-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',PS1,'ask','--',os.path.join(HERE,'dir')]
+    # (in a console of its own without a window: chcp changes that one only)
+    if utf8: words='cmd /d /s /c "chcp 65001 >nul & %s"'%subprocess.list2cmdline(words)
+    return subprocess.Popen(words,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,creationflags=subprocess.CREATE_NO_WINDOW)
+def ask(*a,**kw):
+    p=start(*a,**kw); o,e=p.communicate(); return p.returncode,o.decode('utf8'),e.decode('utf8')
 fails=[]
 def T(name,f):
     def go(shell):
@@ -80,6 +85,24 @@ def odd(sh,t):
 def unseen(sh,t):
     for body in('\u00ad','\u200b'):
         c,o,e=ask(sh,'POST','http://127.0.0.1:%d/%s'%(P,t),'X-Z: \u200b',body,Keys='1'); eq((c,e),(0,'')); r=got(t); eq((r[3].decode(),hdr(r,'x-z')[0].encode('latin1').decode()),(body,'\u200b'))
+def nofile(sh,t):
+    # hdir ends the script hard when its window is closed: nothing typed may stay
+    k='slow'+t; temp=os.path.join(HERE,'temp',t); os.mkdir(temp); p=start(sh,'POST','http://127.0.0.1:%d/%s?SECRETU'%(P,k),'X-Token: SECRETH\n#x: SECRETH','SECRETB',TEMP=temp,TMP=temp)
+    end=time.time()+60
+    while not seen.get(k) and time.time()<end and p.poll() is None: time.sleep(.05)
+    eq(got(k)[3],b'SECRETB'); p.kill(); p.communicate(); held=[]
+    for d,_,names in os.walk(temp):
+        for n in names:
+            try: text=open(os.path.join(d,n),'rb').read()
+            except PermissionError: text=b'' if n in('answer','head') else b'SECRET (locked)'
+            if b'SECRET' in text: held.append(n)
+    eq(held,[])
+def config(sh,t):
+    # what a config on the standard input could spoil: its quotes, a byte order mark, its size, the end of a text
+    body='a "b" \\n \\ \t\r x\n\n값\x0b\x1b'; u='http://127.0.0.1:%d/%s'%(P,t)
+    for b,cp in((body,False),(body,True),('"'*15000+'\\'*14000,False),('@C:/x\nurl = "http://127.0.0.1:1/"',False)):
+        c,o,e=ask(sh,'POST',u,'X: a "b" \\n',b,utf8=cp); eq((c,e),(0,'')); r=got(t); eq((r[3].decode(),hdr(r,'x')),(b,['a "b" \\n']))
+    n=len(seen[t]); eq(ask(sh,'POST',u,'','a\x1ab'),(2,'','body: Ctrl+Z (0x1A) cannot be sent\n')); eq(len(seen[t]),n)
 def verbs(sh,t):
     for m in('DELETE','OPTIONS','HEAD',''):
         c,o,e=ask(sh,m,'http://127.0.0.1:%d/%s'%(P,t),'',' \n\t\n'); eq((c,e),(0,'')); r=got(t); eq((r[0],r[3]),(m or 'GET',b''))
@@ -113,7 +136,7 @@ def listing(sh,t):
     for lang,want in [('ko','이 폴더에 .http 파일이 없음 · n 새 요청 · N 새 requests.http'),('en','no .http file in this folder · n new request · N new requests.http')]:
         env={**os.environ,'HDIR_LANG':lang,'TEMP':os.path.join(HERE,'temp')}
         p=subprocess.run([sh,'-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',PS1,'list','--',os.path.join(HERE,'dir'),''],env=env,capture_output=True); eq(json.loads(p.stdout.decode('utf8')),{'rows':[],'note':want})
-tests=[plain,post,typed,text,jsonblank,slips,odd,unseen,verbs,redirect,binary,wrong,schemes,listing,secret]
+tests=[plain,post,typed,text,jsonblank,slips,odd,nofile,config,unseen,verbs,redirect,binary,wrong,schemes,listing,secret]
 if __name__=='__main__':
     only=sys.argv[1:]; make_fake()
     shells=['powershell']+[p for p in [shutil.which('pwsh')] if p]
