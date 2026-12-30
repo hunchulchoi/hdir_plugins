@@ -1,6 +1,7 @@
 # curl.ps1 list -- <dir> <at>
 #          send|head|get|edit -- <dir> <at> <id>
 #          new -- <dir>
+#          ask -- <dir>
 #
 # The same as curl.sh of the plugin `curl`, for Windows PowerShell 5.1 and
 # later, with the curl.exe of Windows (10 1803 and later).
@@ -16,6 +17,10 @@
 # and the body from files and the address after `--`; only http:// and https://
 # are sent, and only after hdir has asked. Nothing is read from the
 # environment, from other files or from scripts.
+#
+# `ask` sends what was typed into the form of hdir (0.1.64 and later), which
+# gives it in HDIR_FIELD_METHOD, _URL, _HEADERS and _BODY. It is sent as typed:
+# no variables, no comments, no files. curl.exe does not get those variables.
 #
 # Kept in ASCII: Windows PowerShell 5.1 reads a script without a byte order mark
 # in the system's code page.
@@ -341,6 +346,39 @@ function Build-Request($b, [bool]$headOnly) {
     }
     $r
 }
+# What is wrong with an address, or nothing.
+function Get-UrlFault([string]$url) {
+    if ($url -match $Control -or $url -match '[ \t]') {
+        return (Word '\uc8fc\uc18c\uc5d0 \ube48\uce78\uc774\ub098 \uc81c\uc5b4 \ubb38\uc790\uac00 \uc788\uc74c' 'a space or a control character in the address')
+    }
+    if ($url -notmatch '^https?://[^/?#]') {
+        return (Word 'http:// \ub098 https:// \uc8fc\uc18c\uac00 \uc544\ub2d8' 'not an http:// or https:// address')
+    }
+    $auth = $url.Substring($url.IndexOf('://', [StringComparison]::Ordinal) + 3) -replace '[/?#].*$', ''
+    # (user@host: the row would show one host and the request go to another)
+    if ($auth.Contains('@') -or $auth.Contains('\')) {
+        return (Word '\uc8fc\uc18c\uc5d0 @(\uc0ac\uc6a9\uc790 \uc815\ubcf4)\ub098 \\uac00 \uc788\uc74c' 'an @ (user information) or a \ in the address')
+    }
+    ''
+}
+function Get-NoHeader { Word '\ud5e4\ub354\uac00 \uc544\ub2d8 (\uc774\ub984: \uac12)' 'not a header (Name: value)' }
+# Adds a header line; what is wrong with it, or nothing.
+function Add-Header($r, [string]$line) {
+    if ($line -match $Control) {
+        return (Word '\ud5e4\ub354\uc5d0 \uc81c\uc5b4 \ubb38\uc790\uac00 \uc788\uc74c' 'a control character in a header')
+    }
+    $colon = $line.IndexOf([char]':')
+    $k = Trim-Blank ($line.Substring(0, $colon))
+    $v = Trim-Blank ($line.Substring($colon + 1))
+    # (curl takes "Name:" for "leave that header out", "Name;" for an empty one)
+    if ($v -eq '') { $r.Headers.Add("$k;") } else { $r.Headers.Add("${k}: $v") }
+    ''
+}
+# (where an answer sends it, only what carries nothing of its own: a token in
+# a header or a body is not to go to another place than the row shows)
+function Test-Follow($r) { (@('GET', 'HEAD') -ccontains $r.Method) -and $r.Headers.Count -eq 0 -and -not $r.HasBody }
+function Get-HeadBody { Word 'HEAD\uc5d0\ub294 \ubcf8\ubb38\uc774 \uc5c6\uc74c' 'HEAD has no body' }
+
 function Build-Into($r, $b, [bool]$headOnly) {
     if ($r.Error -ne '') { return }
     $words = @((Trim-Blank $b.Line) -split '[ \t]+')
@@ -362,43 +400,26 @@ function Build-Into($r, $b, [bool]$headOnly) {
         return Set-Fail $r $b.LineNo $XE
     }
     if (-not (Use-Budget $r $r.Url $b.LineNo)) { return }
-    if ($r.Url -match $Control -or $r.Url -match '[ \t]') {
-        return Set-Fail $r $b.LineNo (Word '\uc8fc\uc18c\uc5d0 \ube48\uce78\uc774\ub098 \uc81c\uc5b4 \ubb38\uc790\uac00 \uc788\uc74c' 'a space or a control character in the address')
-    }
-    if ($r.Url -notmatch '^https?://[^/?#]') {
-        return Set-Fail $r $b.LineNo (Word 'http:// \ub098 https:// \uc8fc\uc18c\uac00 \uc544\ub2d8' 'not an http:// or https:// address')
-    }
-    $auth = $r.Url.Substring($r.Url.IndexOf('://', [StringComparison]::Ordinal) + 3) -replace '[/?#].*$', ''
-    # (user@host: the row would show one host and the request go to another)
-    if ($auth.Contains('@') -or $auth.Contains('\')) {
-        return Set-Fail $r $b.LineNo (Word '\uc8fc\uc18c\uc5d0 @(\uc0ac\uc6a9\uc790 \uc815\ubcf4)\ub098 \\uac00 \uc788\uc74c' 'an @ (user information) or a \ in the address')
-    }
+    $fault = Get-UrlFault $r.Url
+    if ($fault -ne '') { return Set-Fail $r $b.LineNo $fault }
     foreach ($h in $b.Headers) {
         $line = [string]$h[0]
         if ($line -notmatch $Token) {
-            return Set-Fail $r $h[1] (Word '\ud5e4\ub354\uac00 \uc544\ub2d8 (\uc774\ub984: \uac12)' 'not a header (Name: value)')
+            return Set-Fail $r $h[1] (Get-NoHeader)
         }
         $line = Expand-Text $line 0
         if ($XE -ne '') { return Set-Fail $r $h[1] $XE }
         if (-not (Use-Budget $r $line $h[1])) { return }
-        if ($line -match $Control) {
-            return Set-Fail $r $h[1] (Word '\ud5e4\ub354\uc5d0 \uc81c\uc5b4 \ubb38\uc790\uac00 \uc788\uc74c' 'a control character in a header')
-        }
-        $colon = $line.IndexOf([char]':')
-        $k = Trim-Blank ($line.Substring(0, $colon))
-        $v = Trim-Blank ($line.Substring($colon + 1))
-        # (curl takes "Name:" for "leave that header out", "Name;" for an empty one)
-        if ($v -eq '') { $r.Headers.Add("$k;") } else { $r.Headers.Add("${k}: $v") }
+        $fault = Add-Header $r $line
+        if ($fault -ne '') { return Set-Fail $r $h[1] $fault }
     }
     $last = $b.Body.Count
     while ($last -gt 0 -and [string]$b.Body[$last - 1][0] -match '^[ \t]*$') { $last-- }
     $r.HasBody = $last -gt 0
     if ($r.Method -ceq 'HEAD' -and $r.HasBody) {
-        return Set-Fail $r $b.LineNo (Word 'HEAD\uc5d0\ub294 \ubcf8\ubb38\uc774 \uc5c6\uc74c' 'HEAD has no body')
+        return Set-Fail $r $b.LineNo (Get-HeadBody)
     }
-    # (where an answer sends it, only what carries nothing of its own: a token in
-    # a header or a body is not to go to another place than the row shows)
-    $r.Follow = (@('GET', 'HEAD') -ccontains $r.Method) -and -not $b.NoRedirect -and $r.Headers.Count -eq 0 -and -not $r.HasBody
+    $r.Follow = -not $b.NoRedirect -and (Test-Follow $r)
     if ($headOnly) { return }
     $parts = New-Object Collections.Generic.List[string]
     for ($i = 0; $i -lt $last; $i++) {
@@ -417,6 +438,63 @@ function Build-Into($r, $b, [bool]$headOnly) {
         $parts.Add($v)
     }
     $r.Body = $parts -join "`n"
+}
+
+# --- a request from the form of hdir ----------------------------------------
+
+# What was typed. The variables are gone from here on: curl.exe is not to have
+# them.
+function Read-Fields {
+    $typed = @{}
+    # (asked for one by one, .NET Framework may take an empty one for one that
+    # is not there; and $null alone would be an empty text to .NET, which .NET 9
+    # keeps as an empty variable)
+    $all = [Environment]::GetEnvironmentVariables()
+    foreach ($name in @($all.Keys)) {
+        if ($name -notlike 'HDIR_FIELD_*') { continue }
+        $typed[$name.Substring(11)] = [string]$all[$name]
+        [Environment]::SetEnvironmentVariable($name, [NullString]::Value)
+    }
+    if ($null -eq $typed.URL) { Fail 'hdir 0.1.64 \uc774\uc0c1\uc774 \ud544\uc694\ud568' 'hdir 0.1.64 or later is needed' }
+    $typed
+}
+
+# The request of the fields. An error ends the run: nothing is sent.
+function Build-Typed($typed) {
+    $r = @{ Error = ''; Method = 'GET'; Url = ([string]$typed.URL).Trim(); Body = ''; HasBody = $false; Follow = $false
+        Added = ''; Headers = (New-Object Collections.Generic.List[string]) }
+    $method = ([string]$typed.METHOD).Trim()
+    if ($method -ne '') { $r.Method = $method.ToUpperInvariant() }
+    if ($r.Method -notmatch '^[A-Z]{1,20}\z') { Fail '\uba54\uc11c\ub4dc: \uae00\uc790\ub9cc \ub428' 'method: letters only' }
+    # (an address of this computer is seldom there with https)
+    if ($r.Url -ne '' -and $r.Url -notmatch '^[A-Za-z][A-Za-z0-9+.-]*://') {
+        $scheme = 'https://'
+        if ($r.Url -match '^(localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[::1\])(:\d*)?([/?#]|\z)') { $scheme = 'http://' }
+        $r.Url = $scheme + $r.Url
+    }
+    $fault = Get-UrlFault $r.Url
+    if ($fault -ne '') { Fail '\uc8fc\uc18c: ' 'address: ' $fault }
+    $no = 0
+    foreach ($line in ([string]$typed.HEADERS -split "`r?`n")) {
+        $no++
+        $line = Trim-Blank $line
+        if ($line -eq '') { continue }
+        if ($line -match $Token) { $fault = Add-Header $r $line } else { $fault = Get-NoHeader }
+        if ($fault -ne '') { Fail "\ud5e4\ub354 ${no}\uc904: " "header line ${no}: " $fault }
+    }
+    # (blank lines at its end are not sent, as in a file)
+    $lines = [string]$typed.BODY -split "`r?`n"
+    $last = $lines.Count
+    while ($last -gt 0 -and $lines[$last - 1] -match '^[ \t]*$') { $last-- }
+    if ($last -gt 0) { $r.Body = $lines[0..($last - 1)] -join "`n" }
+    $r.HasBody = $r.Body -ne ''
+    if ($r.Method -ceq 'HEAD' -and $r.HasBody) { Fail '\ubcf8\ubb38: ' 'body: ' (Get-HeadBody) }
+    if ($r.Body -match '\A\s*[\[{]' -and @($r.Headers -match '^Content-Type[:;]').Count -eq 0) {
+        $r.Added = 'Content-Type: application/json'
+        $r.Headers.Add($r.Added)
+    }
+    $r.Follow = Test-Follow $r
+    $r
 }
 
 # The hash of what the request sends: 8 hex digits of its SHA-256.
@@ -566,7 +644,8 @@ function Show-Files {
     if ($rows.Count -gt 0) {
         $note = $Dir + $Dot + (Get-Many $rows.Count '.http \ud30c\uc77c' '.http file' '.http files')
     } else {
-        $note = Word '\uc774 \ud3f4\ub354\uc5d0 .http \ud30c\uc77c\uc774 \uc5c6\uc74c (n\uc73c\ub85c \uc0c8\ub85c \ub9cc\ub4e4\uae30)' 'no .http file in this folder (n makes one)'
+        $note = (Word '\uc774 \ud3f4\ub354\uc5d0 .http \ud30c\uc77c\uc774 \uc5c6\uc74c' 'no .http file in this folder') + $Dot +
+            (Word 'n \uc0c8 \uc694\uccad' 'n new request') + $Dot + (Word 'N \uc0c8 requests.http' 'N new requests.http')
     }
     Write-Json $rows.ToArray() $note
 }
@@ -757,6 +836,7 @@ function Write-File([string]$path) {
 
 function Show-Answer($r, [bool]$all) {
     Write-Text "> $($r.Method) $($r.Url)`n"
+    if ($r.Added) { Write-Text "> $($r.Added)`n" }
     $body = Join-Path $Tmp 'answer'
     $res = Send-Request $r 28 10485760 $body @('-D', (Join-Path $Tmp 'head'),
         '-w', '%{http_code} %{time_total} %{size_download}')
@@ -766,7 +846,10 @@ function Show-Answer($r, [bool]$all) {
     if ($all -and (Get-How $r) -ne 'head' -and [IO.File]::Exists($body) -and (New-Object IO.FileInfo $body).Length -gt 0) {
         $type = (Get-LastHeader $head 'Content-Type').ToLowerInvariant()
         if ($type -match '^(image|audio|video|font)/|^application/(octet-stream|pdf|zip|gzip|x-tar|x-7z)') {
-            Write-Text ((Word '(\ubc14\uc774\ub108\ub9ac \ubcf8\ubb38: c\ub85c \ub0b4\ub824\ubc1b\uae30)' '(a binary body: c downloads it)') + "`n")
+            # (a typed request has no row to press c on)
+            if ($Verb -ceq 'ask') { $what = Word '(\ubc14\uc774\ub108\ub9ac \ubcf8\ubb38: \ubcf4\uc774\uc9c0 \uc54a\uc74c)' '(a binary body: not shown)' }
+            else { $what = Word '(\ubc14\uc774\ub108\ub9ac \ubcf8\ubb38: c\ub85c \ub0b4\ub824\ubc1b\uae30)' '(a binary body: c downloads it)' }
+            Write-Text ($what + "`n")
         } elseif ($type -match 'json' -and $Jq) {
             $start = New-Object Diagnostics.ProcessStartInfo
             $start.FileName = $Jq
@@ -950,8 +1033,8 @@ function New-File {
 # ----------------------------------------------------------------------------
 
 $Verb = [string]$Given[0]
-$Counts = @{ list = 4; new = 3; send = 5; head = 5; get = 5; edit = 5 }
-if (@('list', 'new', 'send', 'head', 'get', 'edit') -cnotcontains $Verb) { Fail 'unknown verb' 'unknown verb' }
+$Counts = @{ list = 4; new = 3; ask = 3; send = 5; head = 5; get = 5; edit = 5 }
+if (@('list', 'new', 'ask', 'send', 'head', 'get', 'edit') -cnotcontains $Verb) { Fail 'unknown verb' 'unknown verb' }
 # (PowerShell makes two arguments of one like `-a:b`)
 if ($Given.Count -ne $Counts[$Verb] -or [string]$Given[1] -cne '--') { Fail '\uc778\uc790\uac00 \ub9de\uc9c0 \uc54a\uc74c' 'wrong arguments' }
 $Dir = [string]$Given[2]
@@ -971,10 +1054,14 @@ switch ($Verb) {
         if ($At -eq '') { Edit-File (Get-FilePath $Id) } else { Edit-File (Get-FilePath $At) }
     }
     default {
-        if ($At -eq '') { Fail '\ud30c\uc77c \uc548\uc5d0\uc11c\ub9cc \ub428: Enter\ub85c \ub4e4\uc5b4\uac00\uae30' 'only inside a file: Enter goes into it' }
-        if ($Id -cnotmatch '^([1-9][0-9]{0,5})(-([0-9a-f]{8}))?\z') { Fail '\uc694\uccad \ubc88\ud638\uac00 \uc544\ub2d8' 'not the number of a request' }
-        $number = [int]$Matches[1]
-        $want = [string]$Matches[3]
+        if ($Verb -ceq 'ask') {
+            $typed = Read-Fields
+        } else {
+            if ($At -eq '') { Fail '\ud30c\uc77c \uc548\uc5d0\uc11c\ub9cc \ub428: Enter\ub85c \ub4e4\uc5b4\uac00\uae30' 'only inside a file: Enter goes into it' }
+            if ($Id -cnotmatch '^([1-9][0-9]{0,5})(-([0-9a-f]{8}))?\z') { Fail '\uc694\uccad \ubc88\ud638\uac00 \uc544\ub2d8' 'not the number of a request' }
+            $number = [int]$Matches[1]
+            $want = [string]$Matches[3]
+        }
         if ($env:HDIR_OFFLINE -eq '1') { Fail '\uc624\ud504\ub77c\uc778 \ubaa8\ub4dc\ub77c \ubcf4\ub0b4\uc9c0 \uc54a\uc74c' 'offline mode: nothing is sent' }
         $Curl = @(Get-Command curl.exe -CommandType Application -ErrorAction SilentlyContinue |
                 ForEach-Object { $_.Path })[0]
@@ -986,20 +1073,25 @@ switch ($Verb) {
         }
         $Jq = @(Get-Command jq.exe -CommandType Application -ErrorAction SilentlyContinue |
                 ForEach-Object { $_.Path })[0]
-        $script:FileLeft = 1048576
-        $b = Get-Block (Get-FilePath $At) $number
-        if ($null -eq $b) {
-            Fail '\ud30c\uc77c\uc774 \ubc14\ub00c\uc5c8\uc74c: r\ub85c \ub2e4\uc2dc \uc77d\uae30' 'the file changed: r reads it again'
+        if ($Verb -ceq 'ask') {
+            $r = Build-Typed $typed
+        } else {
+            $script:FileLeft = 1048576
+            $b = Get-Block (Get-FilePath $At) $number
+            if ($null -eq $b) {
+                Fail '\ud30c\uc77c\uc774 \ubc14\ub00c\uc5c8\uc74c: r\ub85c \ub2e4\uc2dc \uc77d\uae30' 'the file changed: r reads it again'
+            }
+            $r = Build-Request $b $false
+            if ($r.Error -ne '') { Fail '' '' $r.Error }
+            # (what is sent is what the row showed, or nothing)
+            if ((Get-Hash $r) -cne $want) { Fail '\ud30c\uc77c\uc774 \ubc14\ub00c\uc5c8\uc74c: r\ub85c \ub2e4\uc2dc \uc77d\uae30' 'the file changed: r reads it again' }
         }
-        $r = Build-Request $b $false
-        if ($r.Error -ne '') { Fail '' '' $r.Error }
-        # (what is sent is what the row showed, or nothing)
-        if ((Get-Hash $r) -cne $want) { Fail '\ud30c\uc77c\uc774 \ubc14\ub00c\uc5c8\uc74c: r\ub85c \ub2e4\uc2dc \uc77d\uae30' 'the file changed: r reads it again' }
         $Tmp = Join-Path ([IO.Path]::GetTempPath()) ('hdir-curl.' + [guid]::NewGuid().ToString('N'))
         $null = [IO.Directory]::CreateDirectory($Tmp)
         try {
             switch ($Verb) {
                 'send' { Show-Answer $r $true }
+                'ask' { Show-Answer $r $true }
                 'head' { Show-Answer $r $false }
                 'get' {
                     Clear-Stale $Dir '.hdir-curl.*' $false
