@@ -18,8 +18,9 @@
 # is only ever words here, never code or options. curl gets each header as one
 # header line of a file, the body from a file and the address on its standard
 # input; only http:// and https:// are sent, and only after hdir has asked or
-# from its form. Of the environment only the fields of that form are read, and
-# nothing from other files or from scripts.
+# from its form. What was typed into that form is in no file: all of it goes
+# to curl on its standard input. Nothing of the request comes from the
+# environment but those fields, and nothing from other files or from scripts.
 set -u
 set -f
 PATH=$PATH:/opt/homebrew/bin:/usr/local/bin
@@ -566,10 +567,24 @@ list_requests() {
 
 # --- the form ---------------------------------------------------------------
 
-# What was filled in, as the files that `parse pick` makes; and `added`: the
-# header that was not written there.
+# CURL_FORM=show: checks what was filled in and prints what will be sent, the
+# address and the header that was not written there. Into files go only the
+# method and the choices of `how` and `follow`: this may be stopped hard, and
+# what was typed may hold a token.
+# CURL_FORM=config: the request as a config of curl.
 FORM='
 function bad(k, e) { print msg(k, e) > "/dev/stderr"; exit 2 }
+# (in the quotes of a config \ and " are written with a backslash. A line ends
+# the setting: that of the body is \n, and only the body has any)
+function quoted(s,   out, i, c) {
+  out = ""
+  while (match(s, /[\\"\r]/)) {
+    i = RSTART; c = substr(s, i, 1)
+    out = out substr(s, 1, i - 1) BS (c == "\r" ? "r" : c)
+    s = substr(s, i + 1)
+  }
+  return out s
+}
 BEGIN {
   d = ENVIRON["CURL_TMP"]
   M = toupper(trim(ENVIRON["HDIR_FIELD_METHOD"]))
@@ -599,23 +614,32 @@ BEGIN {
   last = split(ENVIRON["HDIR_FIELD_BODY"], part, "\n")
   while (last > 0 && part[last] ~ /^[ \t\r]*$/) delete part[last--]
   for (i = 1; i <= last && first == ""; i++) first = substr(trim(part[i]), 1, 1)
-  for (i = 2; i <= last; i++) part[i] = "\n" part[i]
   if (last > 0 && M == "HEAD") bad("본문: HEAD에는 본문이 없음", "body: HEAD has no body")
   # (curl alone would call it application/x-www-form-urlencoded)
-  if (!typed && (first == "{" || first == "[")) {
-    H[++NH] = "Content-Type: application/json"
-    print H[NH] > (d "/added"); close(d "/added")
+  if (!typed && (first == "{" || first == "[")) H[++NH] = added = "Content-Type: application/json"
+  if (ENVIRON["CURL_FORM"] == "config") {
+    print "url = \"" quoted(U) "\""
+    for (i = 1; i <= NH; i++) print "header = \"" quoted(H[i]) "\""
+    if (last == 0) exit
+    # (data-raw: a text that begins with @ names no file)
+    printf "data-raw = \""
+    for (i = 1; i <= last; i++) printf "%s%s", (i > 1 ? BS "n" : ""), quoted(part[i])
+    print "\""
+    exit
   }
   print M > (d "/method"); close(d "/method")
-  print U > (d "/url"); close(d "/url")
   print how(M, last > 0) > (d "/how"); close(d "/how")
   # (the same rule as for a request of a file)
   print ((M == "GET" || M == "HEAD") && NH == 0 && last == 0 ? "yes" : "no") > (d "/follow"); close(d "/follow")
-  put_headers(d)
-  if (last > 0) printf "%s", join(part, last) > (d "/body")
-  close(d "/body")
+  print "> " M " " U
+  if (added != "") print "> " added
 }
 '
+
+form() { # <show | config>
+  CURL_FORM=$1 CURL_TMP=$tmp HDIR_FIELD_METHOD=$f_method HDIR_FIELD_URL=$f_url \
+    HDIR_FIELD_HEADERS=$f_headers HDIR_FIELD_BODY=$f_body LC_ALL=C awk "$LIB$FORM"
+}
 
 # --- sending ----------------------------------------------------------------
 
@@ -623,7 +647,7 @@ BEGIN {
 # What -w writes comes out; curl says on stderr why it failed. Nothing of the
 # request is among the arguments, where every user of the computer sees them
 # (ps): the headers and the body are read from files in $tmp (0700), the
-# address from a config on stdin.
+# address from a config on stdin; those of the form all from that config.
 request() {
   max=$1 limit=$2
   shift 2
@@ -636,8 +660,11 @@ request() {
     head) set -- "$@" -I ;;
     x) set -- "$@" -X "$method" ;;
   esac
+  if [ "$verb" = ask ]; then
+    form config | curl "$@" -K -
+    return
+  fi
   [ -f "$tmp/headers" ] && set -- "$@" -H "@$tmp/headers"
-  # (a text after -d or --data-raw that begins with @ would name a file)
   [ -f "$tmp/body" ] && set -- "$@" --data-binary "@$tmp/body"
   # (in the quotes of a config, \ and " are written with a backslash. A
   # header that begins with # goes this way too: a newer curl takes such a
@@ -697,8 +724,11 @@ ends_in_newline() {
 }
 
 send() { # <all | head>
-  printf '> %s %s\n' "$(cat "$tmp/method")" "$(cat "$tmp/url")"
-  [ ! -f "$tmp/added" ] || sed 's/^/> /' "$tmp/added"
+  if [ "$verb" = ask ]; then
+    form show || exit
+  else
+    printf '> %s %s\n' "$(cat "$tmp/method")" "$(cat "$tmp/url")"
+  fi
   fetch 28 10485760 "$tmp/answer" -D "$tmp/head" \
     -w '%{http_code} %{time_total} %{size_download}' || exit
   info=$(cat "$tmp/info")
@@ -910,6 +940,12 @@ case $dir in
   *"$tab"* | *'
 '*) die '탭이나 줄바꿈이 든 폴더 이름은 쓰지 않음' 'a folder name with a tab or a newline is not used' ;;
 esac
+# (first of all: no other program has a use for them)
+unset f_method f_url f_headers f_body
+asked=${HDIR_FIELD_URL+yes}
+f_method=${HDIR_FIELD_METHOD:-} f_url=${HDIR_FIELD_URL:-}
+f_headers=${HDIR_FIELD_HEADERS:-} f_body=${HDIR_FIELD_BODY:-}
+unset HDIR_FIELD_METHOD HDIR_FIELD_URL HDIR_FIELD_HEADERS HDIR_FIELD_BODY
 TMPROOT=${TMPDIR:-/tmp}
 case $TMPROOT in /*) ;; *) TMPROOT=/tmp ;; esac
 sweep
@@ -939,15 +975,12 @@ case $verb in
     ;;
   ask)
     # (an older hdir does not know the fields, and starts this all the same)
-    [ "${HDIR_FIELD_URL+set}" = set ] ||
+    [ "$asked" = yes ] ||
       die 'hdir 0.1.64 이상이 필요함' 'hdir 0.1.64 or later is needed'
     [ "${HDIR_OFFLINE:-}" != 1 ] || die '오프라인 모드라 보내지 않음' 'offline mode: nothing is sent'
     command -v curl >/dev/null || die 'curl 명령이 없음' 'there is no curl program'
-    make_tmp
-    CURL_TMP=$tmp LC_ALL=C awk "$LIB$FORM" || exit
-    # (curl has no use for them)
-    unset HDIR_FIELD_METHOD HDIR_FIELD_URL HDIR_FIELD_HEADERS HDIR_FIELD_BODY
     check_curl
+    make_tmp
     what=all && send
     ;;
   *)

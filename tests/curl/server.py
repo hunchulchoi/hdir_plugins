@@ -1,4 +1,4 @@
-import sys, http.server
+import sys, time, http.server
 class H(http.server.BaseHTTPRequestHandler):
     protocol_version='HTTP/1.1'
     def log_message(self,*a): pass
@@ -6,6 +6,7 @@ class H(http.server.BaseHTTPRequestHandler):
         n=int(self.headers.get('Content-Length') or 0); b=self.rfile.read(n)
         if self.path.startswith('/to'):
             self.send_response(302); self.send_header('Location','/there'); self.send_header('Content-Length','0'); self.end_headers(); return
+        if self.path.startswith('/slow'): time.sleep(3)
         kind='text/plain'
         if self.path.startswith('/bin'): kind='image/png'
         out=('SAW %s %s\n'%(self.command,self.path)+''.join('%s: %s\n'%(k,v) for k,v in self.headers.items() if k.lower() not in('user-agent','accept','content-length'))+'BODY %r\n'%b.decode('utf-8','replace')).encode()
