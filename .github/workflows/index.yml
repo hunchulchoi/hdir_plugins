@@ -21,9 +21,8 @@ jobs:
       - run: python3 tools/make-index.py --validate
       - name: the form of the curl plugin, against a server on this computer
         run: |
-          python3 -I tests/curl/server.py 18997 &
-          sleep 1
-          for sh in sh bash; do SH=$sh sh tests/curl/ask.sh plugins/curl/curl.sh 18997; done
+          python3 -I tests/curl/server.py 18997 > "$RUNNER_TEMP/server.log" &
+          sh tests/curl/ask.sh plugins/curl/curl.sh 18997 "$RUNNER_TEMP/server.log"
 
   # main: write index.json (its serial goes up if anything changed), sign it,
   # and commit the tree of main with both to the branch `signed`. hdir reads

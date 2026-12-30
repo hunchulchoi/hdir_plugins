@@ -1,10 +1,13 @@
 #!/bin/sh
 # The verb `ask` of plugins/curl against the server beside this file:
-#   python3 -I tests/curl/server.py 18997 &
-#   sh tests/curl/ask.sh plugins/curl/curl.sh 18997
+#   python3 -I tests/curl/server.py 18997 > server.log &
+#   sh tests/curl/ask.sh plugins/curl/curl.sh 18997 server.log
 # Another shell: SH=dash. No request leaves this computer: other addresses only
 # reach a stand-in for curl. It ends with 1 when something is wrong.
-S=$1 P=$2 bad=0 n=0
+S=$1 P=$2 L=$3 bad=0 n=0
+unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY
+until_() { i=0; until "$@"; do i=$((i + 1)); [ $i -lt 100 ] || return 1; sleep 0.1; done; }
+until_ curl -q -s -o /dev/null "http://127.0.0.1:$P/" || { echo 'BAD: no server'; exit 1; }
 D=$(mktemp -d); T=$(mktemp -d); F=$(mktemp -d)
 ask() { # <method> <url> <headers> <body>
   HDIR_LANG=en TMPDIR=$T HDIR_FIELD_METHOD=$1 HDIR_FIELD_URL=$2 HDIR_FIELD_HEADERS=$3 HDIR_FIELD_BODY=$4 ${SH:-sh} "$S" ask -- "$D" 2>&1; echo "rc=$?"
@@ -72,16 +75,21 @@ done
 printf 'header = "X-Rc: 1"\n' > "$D/.curlrc"; out=$(HOME=$D ask GET "$A/x" '' ''); is curlrc 'SAW GET /x' rc=0; no curlrc X-Rc; rm -f "$D/.curlrc"
 out=$(ask POST "$A/i" 'CONTENT-TYPE: text/y' '{}'); is upper 'CONTENT-TYPE: text/y' rc=0; no upper application/json
 out=$(ask POST "$A/i" '' "a\\n\"b\"	c${nl}${nl}  d\\"); is escapes "BODY 'a\\\\n\"b\"\\tc\\n\\n  d\\\\'" rc=0
+cr=$(printf '\r')
+big=$(head -c 31000 /dev/zero | tr '\0' x)
+out=$(ask POST "$A/i" '' "a$cr${nl}b$cr\"$cr"); is cr "BODY 'a\\r\\nb\\r\"\\r'" rc=0
+out=$(ask POST "$A/i" "A: b${cr}c" 'x'); is crheader 'header line 1: a control character' rc=2
+quotes=$(printf '%s' "$big" | tr x '"'); out=$(ask POST "$A/i" '' "$quotes"); is quotes "BODY '$quotes'" rc=0
 # Stopped hard while it waits for the answer: nothing that was typed is left.
 HDIR_LANG=en TMPDIR=$T HDIR_FIELD_METHOD=POST HDIR_FIELD_URL="$A/slow?k=s3cret" HDIR_FIELD_HEADERS='X-T: s3cret' HDIR_FIELD_BODY=s3cret ${SH:-sh} "$S" ask -- "$D" >/dev/null 2>&1 &
-pid=$!; sleep 1; n=$((n + 1))
-[ -n "$(ls "$T")" ] || { echo 'BAD killed: it was not waiting'; bad=$((bad + 1)); }
+pid=$!; n=$((n + 1))
+until_ grep -q waits "$L" || { echo 'BAD killed: it was not waiting'; bad=$((bad + 1)); }
 kill -9 "$pid"; wait "$pid" 2>/dev/null
 left=$(grep -rl s3cret "$T") && { echo "BAD killed: what was typed is in $left"; bad=$((bad + 1)); }
 sleep 3; rm -rf "${T:?}"/hdir-curl.*
-out=$(HDIR_LANG=en ${SH:-sh} "$S" ask -- "$D" 2>&1; echo rc=$?); is old 'hdir 0.1.64 or later' rc=2
-out=$(HDIR_LANG=en HDIR_OFFLINE=1 HDIR_FIELD_URL="http://$A/" ${SH:-sh} "$S" ask -- "$D" 2>&1; echo rc=$?); is offline 'offline mode' rc=2
-big=$(head -c 31000 /dev/zero | tr '\0' x); out=$(ask POST "http://$A/big" '' "$big"); is big "$big" rc=0
+out=$(HDIR_LANG=en TMPDIR=$T ${SH:-sh} "$S" ask -- "$D" 2>&1; echo rc=$?); is old 'hdir 0.1.64 or later' rc=2
+out=$(HDIR_LANG=en TMPDIR=$T HDIR_OFFLINE=1 HDIR_FIELD_URL="http://$A/" ${SH:-sh} "$S" ask -- "$D" 2>&1; echo rc=$?); is offline 'offline mode' rc=2
+out=$(ask POST "http://$A/big" '' "$big"); is big "$big" rc=0
 out=$(HDIR_LANG=en TMPDIR=$T ${SH:-sh} "$S" list -- "$D" ''); is note 'n new request'
 printf '@h = http://%s\n### a\nPOST {{h}}/f\nX: 1\n\nhi\n' "$A" > "$D/a.http"
 out=$(HDIR_LANG=en TMPDIR=$T ${SH:-sh} "$S" list -- "$D" a.http/); is rows "http://$A/f" '"state":"warn"'

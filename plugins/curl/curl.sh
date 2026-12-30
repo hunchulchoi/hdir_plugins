@@ -574,16 +574,12 @@ list_requests() {
 # CURL_FORM=config: the request as a config of curl.
 FORM='
 function bad(k, e) { print msg(k, e) > "/dev/stderr"; exit 2 }
-# (in the quotes of a config \ and " are written with a backslash. A line ends
-# the setting: that of the body is \n, and only the body has any)
-function quoted(s,   out, i, c) {
-  out = ""
-  while (match(s, /[\\"\r]/)) {
-    i = RSTART; c = substr(s, i, 1)
-    out = out substr(s, 1, i - 1) BS (c == "\r" ? "r" : c)
-    s = substr(s, i + 1)
-  }
-  return out s
+# (in the quotes of a config \ and " are written with a backslash, and a CR as
+# \r. A line ends the setting: that of the body is \n, and only the body has
+# any. curl 7.55 reads these as well)
+function quoted(s) {
+  s = rep(rep(s, BS, BS BS), "\"", BS "\"")
+  return rep(s, sprintf("%c", 13), BS "r")
 }
 BEGIN {
   d = ENVIRON["CURL_TMP"]
