@@ -18,16 +18,22 @@
 # only after you say yes, and only as its row shows it: the row's id carries a
 # hash of the request, and a file changed since is not sent from. Only a GET
 # or HEAD without headers or a body follows a redirect. Only the variables of
-# the file are read: no
-# environment, no scripts, no body from another file. In offline mode nothing
-# is sent.
+# the file go into it: no environment, no scripts, no body from another file. In
+# offline mode nothing is sent.
 #
 # e opens the file in %VISUAL% or %EDITOR% if set (not a .cmd or .bat), else
-# Notepad; n makes a requests.http with examples in the folder when there is
+# Notepad; N makes a requests.http with examples in the folder when there is
 # none. y copies a request as a command for PowerShell, tokens and all: it
 # writes the headers and the body into temporary files for curl.exe.
+#
+# n sends a request without a file: hdir (0.1.64 and later) asks for the method,
+# the address, the headers and the body in a form and gives them in the
+# environment, not on a command line. The address, the headers and the body are
+# written into no file. Nothing in them is a variable, a comment or a file; an
+# address without http:// or https:// gets one, and a body of JSON its
+# Content-Type.
 api = 1
-title = "HTTP 요청 파일"
+title = "HTTP 요청"
 list = ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "./curl.ps1", "list", "--", "{dir}", "{at}"]
 format = "json"
 columns = ["이름", "메서드 / 요청", "주소 / 크기"]
@@ -63,6 +69,32 @@ show = "screen"
 
 [[actions]]
 key = "n"
+title = "새 요청 보내기"
+run = ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "./curl.ps1", "ask", "--", "{dir}"]
+show = "view"
+
+[[actions.fields]]
+name = "method"
+label = "메서드"
+choices = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
+
+[[actions.fields]]
+name = "url"
+label = "주소"
+required = true
+
+[[actions.fields]]
+name = "headers"
+label = "헤더 (한 줄에 하나: 이름: 값)"
+lines = 4
+
+[[actions.fields]]
+name = "body"
+label = "본문"
+lines = 6
+
+[[actions]]
+key = "N"
 title = "새 requests.http (없을 때만)"
 run = ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "./curl.ps1", "new", "--", "{dir}"]
 show = "screen"
