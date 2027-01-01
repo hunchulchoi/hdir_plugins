@@ -1,6 +1,6 @@
 {
  "format": 1,
- "serial": 2026123002,
+ "serial": 2027010101,
  "plugins": [
   {
    "name": "s3",
@@ -8,7 +8,7 @@
     "linux",
     "macos"
    ],
-   "version": "1.0.0",
+   "version": "1.1.0",
    "plugin_api": 1,
    "title": "S3",
    "about": {
@@ -28,8 +28,8 @@
     },
     {
      "path": "s3.sh",
-     "size": 12849,
-     "sha256": "9a661d0051c41433506e6fc60b25d4ec94f87b5cc2bcc5208f079a4807ed0d5a",
+     "size": 13651,
+     "sha256": "6115c1247e00e49d8358801c1a47c6d8b4457de3fdf3544f0e8fa5084b1f6f38",
      "exec": true
     }
    ],
@@ -43,7 +43,7 @@
    "os": [
     "windows"
    ],
-   "version": "1.0.0",
+   "version": "1.1.0",
    "plugin_api": 1,
    "title": "S3",
    "about": {
@@ -63,8 +63,8 @@
     },
     {
      "path": "s3.ps1",
-     "size": 20247,
-     "sha256": "199273b7baaa9af126c254c66ba992e630fb4ebb5849b654d4b1ef887f46ba52",
+     "size": 21229,
+     "sha256": "9dbd7fdc2dd50a9dcfb69c03f667d4982222f088b71afd99d119fabd86d1be1b",
      "exec": false
     }
    ],
