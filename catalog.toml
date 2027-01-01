@@ -16,7 +16,7 @@
 name = "s3"
 os = ["linux", "macos"]
 dir = "plugins/s3"
-version = "1.0.0"
+version = "1.1.0"
 min_hdir = "0.1.48"
 license = "MIT"
 homepage = "https://github.com/hunchulchoi/hdir_plugins/tree/main/plugins/s3"
@@ -28,7 +28,7 @@ needs = ["aws"]
 name = "s3"
 os = ["windows"]
 dir = "plugins/s3-windows"
-version = "1.0.0"
+version = "1.1.0"
 min_hdir = "0.1.48"
 license = "MIT"
 homepage = "https://github.com/hunchulchoi/hdir_plugins/tree/main/plugins/s3-windows"
