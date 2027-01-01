@@ -10,6 +10,7 @@ ENV='(env)' # the row for the AWS_ variables, where there is no profile
 MAX_PAGES=5 # of 1000 names: hdir shows 5000 rows
 NL='
 '
+CR=$(printf '\r')
 AWS_PAGER=
 export AWS_PAGER
 PATH=$PATH:/opt/homebrew/bin:/usr/local/bin
@@ -25,14 +26,14 @@ die() {
 # For the journal of hdir, which names a file for it from 0.1.74 on. What was
 # made here can be undone there, by way of the trash. (A name from a bucket may
 # hold a line break, and would be a line of its own.)
-tell() { # <made|did> <text>
+tell() { # <made|did> <words before it> <path or address>
   [ -n "${HDIR_JOURNAL-}" ] || return 0
-  line=${2%%"$NL"*}
-  if [ "$line" != "$2" ]; then
+  line=${3%%["$NL$CR"]*}
+  if [ "$line" != "$3" ]; then
     [ "$1" = did ] || return 0
     line=${line}…
   fi
-  printf '%s\t%s\n' "$1" "$line" 2>/dev/null >>"$HDIR_JOURNAL" || :
+  printf '%s\t%s%s\n' "$1" "$2" "$line" 2>/dev/null >>"$HDIR_JOURNAL" || :
 }
 
 s3() {
@@ -306,7 +307,7 @@ get() { # <id> <dir>
     *) s3 s3 cp --only-show-errors "s3://$bucket/$prefix$1" "$to" || done=$? ;;
   esac
   # (a folder that came only in part is there, too)
-  [ ! -e "$to" ] || tell made "$to"
+  [ ! -e "$to" ] || tell made '' "$to"
   return "$done"
 }
 
@@ -346,7 +347,7 @@ put() { # <file>...
     else
       s3 s3 cp --only-show-errors "$file" "$to" || exit
     fi
-    tell did "$(say "올림: $to" "uploaded: $to")"
+    tell did "$(say '올림: ' 'uploaded: ')" "$to"
   done
 }
 
@@ -392,7 +393,7 @@ case $verb in
   delete)
     object "$1" && no_address "$key" &&
       s3 s3api delete-object --bucket="$bucket" --key="$key" >/dev/null &&
-      tell did "$(say "삭제함: s3://$bucket/$key" "deleted: s3://$bucket/$key")"
+      tell did "$(say '삭제함: ' 'deleted: ')" "s3://$bucket/$key"
     ;;
   *) die 'unknown verb' 'unknown verb' ;;
 esac

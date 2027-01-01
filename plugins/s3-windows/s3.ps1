@@ -403,8 +403,9 @@ function Save-Row([string]$id, [string]$dir) {
     try {
         Invoke-Aws $words
     } finally {
-        # (a folder that came only in part is there, too)
-        if (Test-There $to) { Add-Told 'made' $to }
+        # (a folder that came only in part is there, too; a look that fails
+        # must not change how this ends)
+        try { if (Test-There $to) { Add-Told 'made' $to } } catch { }
     }
 }
 
